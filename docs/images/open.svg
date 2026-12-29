@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" role="img" aria-label="Open Bookworm">
+  <rect x=".5" y=".5" width="183" height="43" rx="9" fill="#8c3029" stroke="#bf9760"/>
+  <rect x="4" y="4" width="176" height="36" rx="6" fill="none" stroke="#f7dba6" stroke-opacity=".3"/>
+  <g transform="translate(15 11) scale(.9)" stroke="#ffdc90" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <path d="M2 4q5-2 10 1 5-3 10-1v15q-5-2-10 1-5-3-10-1zM12 5v15"/><path stroke="none" fill="#ffdc90" d="M16 4h3v9l-1.5-1.5L16 13z"/>
+  </g>
+  <text x="44" y="27.5" font-family="Georgia, 'Times New Roman', serif" font-size="16" textLength="126" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#fff3d6">Open Bookworm</text>
+</svg>

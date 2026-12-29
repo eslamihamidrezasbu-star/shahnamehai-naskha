@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="184" height="44" viewBox="0 0 184 44" role="img" aria-label="Watch demo">
+  <rect x=".5" y=".5" width="183" height="43" rx="9" fill="#744722" stroke="#bf9760"/>
+  <rect x="4" y="4" width="176" height="36" rx="6" fill="none" stroke="#f7dba6" stroke-opacity=".3"/>
+  <g transform="translate(24 11) scale(.9)" stroke="#ffdc90" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <circle cx="12" cy="12" r="10"/><path d="M10 7.7 17 12l-7 4.3z" stroke="none" fill="#ffdc90"/>
+  </g>
+  <text x="53" y="27.5" font-family="Georgia, 'Times New Roman', serif" font-size="16" textLength="102" lengthAdjust="spacingAndGlyphs" font-weight="bold" fill="#fff3d6">Watch demo</text>
+</svg>
