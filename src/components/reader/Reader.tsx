@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { cloudCode, watchCloud, getBook as readSnapshot, downloadBook as readFile, navigate, patchBook } from "@/lib/client/api";
+import { basePath, cloudCode, watchCloud, getBook as readSnapshot, downloadBook as readFile, navigate, patchBook } from "@/lib/client/api";
 import { versionOf } from "@/lib/client/conflicts";
 import { useOnline } from "../OfflineApp";
 import { remoteLibrary } from "@/lib/client/storage";
@@ -633,11 +633,12 @@ export default function Reader({ id }: { id: string }) {
   const chrome = `transition-all duration-500 ${ui && !leaving ? "opacity-100" : "!pointer-events-none opacity-0 [&_*]:!pointer-events-none"}`;
 
   return (
-    <main data-reduced-motion={!!settings.reducedMotion} className="fixed inset-0 select-none overflow-hidden bg-black">
-      <div ref={host} className={`absolute inset-0 transition-opacity duration-1000 ${store ? "opacity-100" : "opacity-0"}`} />
+    <main data-reduced-motion={!!settings.reducedMotion} className="fixed inset-0 select-none overflow-hidden bg-[#482a19]">
+      <div ref={host} className="absolute inset-0" />
 
       {!store && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
+        <div className="reader-loading absolute inset-0 flex flex-col items-center justify-center px-8 text-center"
+          style={{ "--room-image": 'url("' + basePath + '/cabinet.webp")' } as React.CSSProperties}>
           {error ? (
             <>
               <p className="max-w-md text-red-200">{tr(error)}</p>
@@ -647,11 +648,11 @@ export default function Reader({ id }: { id: string }) {
             </>
           ) : (
             <>
-              <h1 className="rise font-['Playfair_Display'] text-3xl sm:text-4xl">{book?.title ?? tr("Достаём книгу с полки…")}</h1>
+              <h1 className="font-['Playfair_Display'] text-3xl sm:text-4xl">{book?.title ?? tr("Достаём книгу с полки…")}</h1>
               <div className="mt-6 h-px w-56 bg-white/15">
                 <div className="h-full bg-[#d8bc7a] transition-all duration-500" style={{ width: `${Math.max(5, load * 100)}%` }} />
               </div>
-              <button className="mt-8 cursor-pointer text-sm text-white/40 underline" onClick={() => navigate(router, "/")}>
+              <button className="mt-8 cursor-pointer text-sm text-white/85 underline" onClick={() => navigate(router, "/")}>
                 {tr("Отмена")}
               </button>
             </>

@@ -384,16 +384,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .shelf-stage { animation: shelf-arrive 520ms ease-out; }
-  .shelf-stage::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: #070402;
-    opacity: 0;
-    transition: opacity 760ms ease-in;
-  }
-  .library-room[data-opening=true] .shelf-stage::before { opacity: .96; }
   .shelf-caption h1, .shelf-caption p {
     animation: shelf-lettering 530ms cubic-bezier(.2,.8,.24,1) both;
   }
@@ -454,4 +444,9 @@
   .library-room:has(.backup-reminder) > .contents > .shelf-caption {
     top: max(12%, 98px);
   }
+}
+
+.reader-loading {
+  background: linear-gradient(#21100955, #21100955),
+    #482a19 var(--room-image) center / max(100%, 110dvh) 100% no-repeat;
 }

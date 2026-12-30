@@ -234,7 +234,12 @@ export default function Library() {
           (id) => setSelected(id),
           (id) => navigate(router, readerPath(files.current.get(id)?.id ?? id)),
           () => fileInput.current?.click(),
-          () => setOpening(true),
+          (id) => {
+            setOpening(true);
+            if (navigator.onLine) router.prefetch(readerPath(files.current.get(id)?.id ?? id));
+            // Fetch the reader code while the book is moving off the shelf.
+            void Promise.all([import("@/lib/client/pageStore"), import("@/lib/three/BookScene")]).catch(() => {});
+          },
         );
         setScene(shelf.current);
       } catch {

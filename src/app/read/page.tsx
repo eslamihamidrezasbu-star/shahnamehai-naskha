@@ -1,4 +1,5 @@
 "use client";
+import { basePath } from "@/lib/client/api";
 import { useLanguage } from "@/lib/client/i18n";
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -14,5 +15,8 @@ function OpenBook() {
 }
 
 export default function ReadPage() {
-  return <Suspense fallback={null}><OpenBook /></Suspense>;
+  return <Suspense fallback={
+    <div className="reader-loading fixed inset-0"
+      style={{ "--room-image": 'url("' + basePath + '/cabinet.webp")' } as React.CSSProperties} />
+  }><OpenBook /></Suspense>;
 }

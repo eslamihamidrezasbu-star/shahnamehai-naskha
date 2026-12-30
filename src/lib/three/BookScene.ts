@@ -132,7 +132,6 @@ export class BookScene {
   private time = 0;
   private open = 0;
   private openTarget = 1;
-  private openDelay = 0.45;
   private onClosed: (() => void) | null = null;
   private thudded = false;
   private zoom = 1;
@@ -432,7 +431,6 @@ export class BookScene {
     this.finishAll();
     this.zoomBy(0);
     this.openTarget = 0;
-    this.openDelay = 0;
     this.onClosed = done;
   }
 
@@ -930,8 +928,7 @@ export class BookScene {
     this.time += dt;
 
     // открытие обложки
-    if (!this.settings.reducedMotion && this.openDelay > 0) this.openDelay -= dt;
-    else if (this.open !== this.openTarget) {
+    if (this.open !== this.openTarget) {
       const d = this.openTarget - this.open;
       this.open += this.settings.reducedMotion ? d : Math.sign(d) * Math.min(Math.abs(d), dt / (this.openTarget ? 1.5 : 0.8));
       if (!this.thudded && this.openTarget === 1 && this.open > 0.85) {
