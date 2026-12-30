@@ -50,6 +50,8 @@ export interface AnnotationData {
   suffix?: string;
   wordRange?: [number, number];
   label?: string;
+  /** Underline drawn as a wavy line; absent = straight. */
+  style?: "wavy";
 }
 
 export interface Annotation {

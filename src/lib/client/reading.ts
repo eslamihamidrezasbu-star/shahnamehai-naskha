@@ -12,8 +12,9 @@ export const isHash = (value: unknown): value is string => typeof value === "str
 // Explicit wire format. Quotes and surrounding text extracted from the book stay on device.
 export function syncMark(a: NoteVersion): NoteVersion {
   const { id, type, page, color, revision, createdAt, updatedAt, deletedAt } = a;
-  const { x, y, width, points, rects, wordRange, text, label } = a.data;
+  const { x, y, width, points, rects, wordRange, text, label, style } = a.data;
   const data: AnnotationData = { x, y, width, points, rects, wordRange };
+  if (type === "underline" && style === "wavy") data.style = style;
   if (type === "note") data.text = text;
   if (type === "bookmark") data.label = label;
   const mark = { id, type, page, color, revision, createdAt, updatedAt, deletedAt, data,

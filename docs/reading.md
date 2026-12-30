@@ -88,7 +88,7 @@ Book details stay on the device and are included in [full library backups](stora
 
 The 3D view keeps the two pages of a spread together. Use **D** to focus on a [single page](#focus-mode) or **T** to read reflowed text with adjustable type, line spacing and line length. Pages without a text layer retain their images.
 
-Choose a tool to highlight a passage, underline it, draw or leave a [margin note](#note-tabs). Use **Contents and notes** to revisit chapters, bookmarks and annotations. On image-only pages, draw freehand or [recognize the text](#reading-scans) first.
+Choose a tool to highlight a passage, underline it, draw or leave a [margin note](#note-tabs). With the underline tool selected, choose a straight or wavy line next to the colors. The style applies to new underlines, syncs with them and appears in text view. Use **Contents and notes** to revisit chapters, bookmarks and annotations. On image-only pages, draw freehand or [recognize the text](#reading-scans) first.
 
 ## Keyboard shortcuts
 

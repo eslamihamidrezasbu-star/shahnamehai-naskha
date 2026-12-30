@@ -44,7 +44,8 @@ export function valid(a: Annotation, count: number) {
   const d = a.data;
   if (!d || typeof d !== "object" || Array.isArray(d) || JSON.stringify(d).length > 200000) return false;
   if (![d.label, d.quote, d.text, d.prefix, d.suffix].every(v => v === undefined || typeof v === "string") ||
-      ![d.x, d.y, d.width].every(v => v === undefined || coordinate(v))) return false;
+      ![d.x, d.y, d.width].every(v => v === undefined || coordinate(v)) ||
+      (d.style !== undefined && d.style !== "wavy")) return false;
   if (d.wordRange !== undefined && !(Array.isArray(d.wordRange) && d.wordRange.length === 2 &&
       d.wordRange.every(n => Number.isSafeInteger(n) && n >= 0))) return false;
   if (d.points !== undefined && !(Array.isArray(d.points) && d.points.every(p =>

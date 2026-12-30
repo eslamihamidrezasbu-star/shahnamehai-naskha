@@ -48,7 +48,8 @@ function marked(block: Block, notes: { a: Annotation; range: [number, number] }[
     return (
       <mark key={start} style={{
         background: highlight ? highlight.a.color + "77" : "none", color: "inherit", borderRadius: 3,
-        textDecoration: line ? "underline 2px " + line.a.color : undefined, textUnderlineOffset: 4,
+        textDecoration: line ? "underline " + (line.a.data.style === "wavy" ? "wavy 1.5px " : "2px ") + line.a.color : undefined,
+        textUnderlineOffset: 4,
       }}>{value}</mark>
     );
   });

@@ -102,6 +102,14 @@ export default function Reader({ id }: { id: string }) {
     eraser: "#eceae4",
   });
   const [width, setWidth] = useState(0.004);
+  // Underline style for new marks (straight or wavy), remembered in this browser.
+  const [wavy, setWavy] = useState(() => {
+    try { return localStorage.getItem("bookworm.underlineWavy") === "1"; } catch { return false; }
+  });
+  const pickWavy = useCallback((on: boolean) => {
+    setWavy(on);
+    try { localStorage.setItem("bookworm.underlineWavy", on ? "1" : "0"); } catch { /* Session only */ }
+  }, []);
   const refreshMarks = useRef<() => void>(() => {});
   const [historyNote, setHistoryNote] = useState<Annotation | null>(null);
   const [note, setNote] = useState<NoteDraft | null>(null);
@@ -121,9 +129,10 @@ export default function Reader({ id }: { id: string }) {
 
   const settingsRef = useRef<Prefs>(settings);
   const createMark = useCallback((mark: Parameters<typeof create>[0]) => {
+    if (mark.type === "underline" && wavy) mark = { ...mark, data: { ...mark.data, style: "wavy" } };
     const quote = store && !mark.data.quote && markQuote(mark, store.cachedWords(mark.page));
     create(quote ? { ...mark, data: { ...mark.data, quote } } : mark);
-  }, [store, create]);
+  }, [store, create, wavy]);
   const createRef = useRef(createMark);
   const commitRef = useRef(commit);
   useEffect(() => {
@@ -574,6 +583,20 @@ export default function Reader({ id }: { id: string }) {
       {(tool === "pen" || tool === "pencil") && (
         <input type="range" className="!w-24" min={0.0015} max={0.012} step={0.0005} value={width} onChange={(e) => setWidth(Number(e.target.value))} aria-label={tr("Толщина")} />
       )}
+      {tool === "underline" && ([false, true] as const).map((on) => (
+        <button
+          key={String(on)}
+          className={`flex h-7 w-9 cursor-pointer items-center justify-center rounded-full border-2 ${wavy === on ? "border-white" : "border-white/20"}`}
+          onClick={() => pickWavy(on)}
+          aria-pressed={wavy === on}
+          aria-label={tr(on ? "Волнистая линия" : "Прямая линия")}
+          title={tr(on ? "Волнистая линия" : "Прямая линия")}
+        >
+          <svg viewBox="0 0 24 10" className="h-3 w-6" aria-hidden="true">
+            <path d={on ? "M1 5q2.75-4 5.5 0t5.5 0 5.5 0 5.5 0" : "M1 5h22"} fill="none" stroke={colors.underline} strokeWidth="2" strokeLinecap="round" />
+          </svg>
+        </button>
+      ))}
     </div>
   );
 

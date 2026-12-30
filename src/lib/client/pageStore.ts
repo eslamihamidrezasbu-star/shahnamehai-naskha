@@ -576,8 +576,21 @@ export class PageStore {
           const baseline = (y + h + 0.0014) * H;
           ctx.lineWidth = Math.min(H * 0.0022, Math.max(2, h * H * 0.105));
           ctx.beginPath();
-          ctx.moveTo(x * W, baseline);
-          ctx.bezierCurveTo((x + w * 0.32) * W, baseline + 1.8, (x + w * 0.72) * W, baseline - 1, (x + w) * W, baseline);
+          if (d.style === "wavy") {
+            // Wavy underline; the wave scales with the line height.
+            const amp = Math.max(1.5, h * H * 0.09), half = Math.max(3.5, h * H * 0.25);
+            const left = x * W, right = (x + w) * W, base = baseline + amp * 0.6;
+            ctx.lineWidth *= 0.8;
+            ctx.lineJoin = "round";
+            ctx.moveTo(left, base);
+            for (let px = left, up = true; px < right - 0.5; px += half, up = !up) {
+              const nx = Math.min(right, px + half);
+              ctx.quadraticCurveTo((px + nx) / 2, base + (up ? -2 : 2) * amp * (nx - px) / half, nx, base);
+            }
+          } else {
+            ctx.moveTo(x * W, baseline);
+            ctx.bezierCurveTo((x + w * 0.32) * W, baseline + 1.8, (x + w * 0.72) * W, baseline - 1, (x + w) * W, baseline);
+          }
           ctx.stroke();
         }
       }
