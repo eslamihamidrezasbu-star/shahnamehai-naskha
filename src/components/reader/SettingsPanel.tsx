@@ -338,6 +338,7 @@ export default function SettingsPanel({
             <Section icon={Layers} title={tr("Стол")}>
               <Chips value={s.room} options={Object.entries(ROOMS).map(([k, r]) => [k as Settings["room"], tr(r.name)])} onChange={(room) => update({ room })} />
               <Slider label={tr("Наклон книги")} min={0} max={38} step={1} value={s.tilt} show={`${s.tilt}°`} onChange={(tilt) => update({ tilt })} />
+              <Slider label={tr("Изгиб страниц")} min={0} max={1} step={0.05} value={s.pageCurl} show={`${Math.round(s.pageCurl * 100)}%`} onChange={(pageCurl) => update({ pageCurl })} />
               <Toggle label={tr("Меньше движения")} on={!!s.reducedMotion} onChange={reducedMotion => update({ reducedMotion })} />
               {s.reducedMotion
                 ? <p className="text-xs text-white/65">{tr("Мгновенное перелистывание")}</p>

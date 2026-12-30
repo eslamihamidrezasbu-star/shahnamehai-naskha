@@ -51,6 +51,7 @@ export interface Settings {
   followLamp: boolean;
   flickering: boolean;
   tilt: number;
+  pageCurl: number;
   sound: boolean;
   audioEnabled: boolean;
   mix: SoundMix;
@@ -80,6 +81,7 @@ export const DEFAULT_SETTINGS: Settings = {
   followLamp: false,
   flickering: true,
   tilt: 16,
+  pageCurl: 1,
   sound: true,
   audioEnabled: true,
   mix: {},
@@ -130,6 +132,7 @@ export function sanitize(raw: Partial<Settings> | null | undefined): Settings {
   if (raw?.toolSound === undefined) s.toolSound = s.sound;
   s.audioEnabled = raw?.audioEnabled !== false;
   s.volume = level(s.volume, DEFAULT_SETTINGS.volume);
+  s.pageCurl = level(s.pageCurl, DEFAULT_SETTINGS.pageCurl);
   if (s.ambience !== "rain" && s.ambience !== "fire") s.ambience = "none";
   s.mix = {};
   for (const key of SOUND_CHANNELS) {

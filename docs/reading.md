@@ -120,7 +120,7 @@ Select the hand tool (**V**) and drag sideways from anywhere on a page, even whe
 
 Each sheet has two sides. In a 34-page book, all 17 sheets start on the right, with just the inside cover on the left. Turn to pages 2–3 and one sheet rests on the left, leaving 16 on the right. For very thick books, Bookworm limits the total height of the stack while keeping both sides in proportion.
 
-Open **Lighting and settings → Light & desk** to adjust **Book tilt** from 0° to 38°. The desk lamp stays centered over the spread by default. Enable **Follow the pointer** to aim it with your mouse. **Even lighting** keeps both pages evenly lit and ignores pointer movement.
+Open **Lighting and settings → Light & desk** to adjust **Book tilt** from 0° to 38°. Use **Page curl** to adjust how strongly the open pages arch away from the binding, from 100% (the default) down to 0% for flat pages. The desk lamp stays centered over the spread by default. Enable **Follow the pointer** to aim it with your mouse. **Even lighting** keeps both pages evenly lit and ignores pointer movement.
 
 Switch off **Flickering** to steady the candle and fireplace without changing page animations. **Reduce motion** automatically stops flickering. The reader remembers your choices for each book.
 

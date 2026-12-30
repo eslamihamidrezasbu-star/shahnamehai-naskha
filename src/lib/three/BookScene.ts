@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { contactShadow, coverMaterial, fibreMap, headbands, paperMaterial, silkRibbon } from "./bookMaterials";
-import { dragTurn, gutterX, hinge, pageBow, pageHeight, pageSpan, pageStacks, turnBatches } from "./pageShape";
+import { dragTurn, gutterX, hinge, pageBow, pageHeight, pageSpan, pageStacks, setPageCurl, turnBatches } from "./pageShape";
 import { boardLining, highlighter } from "./bookDetails";
 import type { Annotation } from "@/lib/types";
 import type { PageStore } from "@/lib/client/pageStore";
@@ -99,6 +99,7 @@ export class BookScene {
   private spine: THREE.Mesh;
   private ribbon: THREE.Mesh;
   private opening = -1;
+  private curlChanged = false; // A page curl change needs new stack geometry
   private PH: number;
   private spread: number;
   private shownLeft: number;
@@ -349,6 +350,7 @@ export class BookScene {
     if (s.reducedMotion && !this.settings.reducedMotion) this.finishAll();
     if (this.preview && this.settings.paper !== s.paper) this.cancelPreview();
     this.settings = s;
+    if (setPageCurl(s.pageCurl)) this.curlChanged = true;
     this.store.setPaper(s);
     const paper = PAPERS[s.paper];
     if (this.edgeTex.userData.paper !== s.paper) {
@@ -952,7 +954,8 @@ export class BookScene {
     const previewChanged = this.updatePreview(dt);
     this.updateSheets(dt);
     const { left, right, thL, thR } = pageStacks(this.store.count, this.spread, this.sheets, this.preview?.dir);
-    if (o !== this.opening || thL !== this.thL || thR !== this.thR) {
+    if (o !== this.opening || thL !== this.thL || thR !== this.thR || this.curlChanged) {
+      this.curlChanged = false;
       this.opening = o;
       this.thL = thL;
       this.thR = thR;
