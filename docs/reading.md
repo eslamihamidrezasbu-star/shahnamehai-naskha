@@ -159,7 +159,9 @@ Open **Search → Recognize scans → Recognition language**. Choose Spanish, Ge
 
 Choose the visible pages or the entire book. Bookworm skips pages that already have text. Select **Minimize and read** or close Search to keep reading while recognition runs. The percentage on the Search button shows progress. To try a different language, stop the current job or wait for it to finish. Search, copying and PDF export use the selected language. Switch back to reuse earlier results.
 
-Closing the book stops recognition. Each completed page is saved locally. After stopping or closing the book, reopen it in the same browser to search or copy saved text immediately. Choose **Entire book** again to process any remaining scans.
+Return to the library or open another book in the same tab while recognition continues. The library shows the book title, progress and a **Stop** button. Reopen the book to follow the same job. When offline navigation reloads the app, Bookworm uses tab storage to resume unfinished pages.
+
+Each completed page is saved locally. Deleting the book cancels its job. Closing the tab or manually reloading stops recognition. Reopen the book in the same browser to search or copy saved text immediately. Choose **Entire book** again to process any remaining scans.
 
 Use the highlighter or underline tool on the original page. For copying, open **Scanned text** in Search and drag over the words on the scan. **Copy** copies the selection or the full page if nothing is selected. Check the result against the image, especially for low contrast, handwriting and columns.
 
@@ -171,7 +173,7 @@ Open **Lighting and settings → Reading → Enhance scans**. Choose a paper swa
 
 ### Export a searchable PDF
 
-Open **Search → Download searchable PDF**. Bookworm uses saved recognition results and processes any remaining scans before downloading the whole book. You can minimize Search and keep reading. Leave the book open until the download starts. **Stop** cancels the export and keeps completed OCR pages.
+Open **Search → Download searchable PDF**. Bookworm uses saved recognition results and processes any remaining scans before downloading the whole book. You can minimize Search and keep reading. Keep the tab open until the download starts. If offline navigation reloads the app, start the download again after recognition finishes. **Stop** cancels the export and keeps completed OCR pages.
 
 For PDFs, Bookworm adds invisible, selectable words over scans and leaves pages with existing text alone. For CBZ and other illustrated books, it renders each page as a JPEG and adds the text layer. Pages with no detected words remain visible. If the entire book has no readable text, there is no download. Open the downloaded file in a PDF viewer and use **Ctrl+F** or **⌘F** to check the result.
 

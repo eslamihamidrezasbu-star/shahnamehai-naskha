@@ -101,15 +101,31 @@ async function check(name, buffer, count = 1) {
     await page.getByLabel("Поиск", { exact: true }).click();
     await page.getByText("Остановить", { exact: true }).waitFor();
     await page.locator("aside").getByLabel("Закрыть", { exact: true }).click();
+    const shelf = page.getByRole("region", { name: "Распознавание в фоне" });
+    const back = page.getByLabel("В библиотеку", { exact: true });
+    const reopen = page.getByRole("button", { name: /Продолжить чтение|Открыть книгу/ });
+    await back.click();
+    await shelf.getByRole("progressbar").waitFor();
+    const pool = workers;
+    assert.ok(pool > 0);
+    await reopen.click();
+    await badge.waitFor();
+    await page.getByText("2–3", { exact: true }).waitFor();
+    await back.click();
+    await shelf.getByRole("progressbar").waitFor();
+    // All recognition runs while the book is closed.
     gate.resolve();
-    await badge.waitFor({ state: "hidden" });
+    await shelf.getByText("Готово · Страниц с текстом: 3").waitFor();
+    assert.equal(workers, pool);
+    await reopen.click();
     await page.getByText("2–3", { exact: true }).waitFor();
     await page.getByLabel("Назад", { exact: true }).click();
     await page.waitForFunction(() => document.querySelector('input[type=range][max="3"]')?.value === "1");
     await page.getByLabel("Поиск", { exact: true }).click();
     await search.fill("библиотека");
+  } else {
+    await page.getByText("Страниц с текстом:", { exact: false }).waitFor();
   }
-  await page.getByText("Страниц с текстом:", { exact: false }).waitFor();
   await page.getByText(`Сохранено на устройстве: ${count} стр.`).waitFor();
   const matches = page.locator("aside mark").filter({ hasText: /библиотека/i });
   await matches.first().waitFor();

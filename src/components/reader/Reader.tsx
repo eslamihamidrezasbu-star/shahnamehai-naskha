@@ -26,6 +26,7 @@ import { useOnline } from "../OfflineApp";
 import { remoteLibrary } from "@/lib/client/storage";
 import { createJournal } from "@/lib/client/journal";
 import { overlay, type Outbox } from "@/lib/client/outbox";
+import { releaseReader, restoreScanNavigation, takeScan } from "@/lib/client/backgroundScans";
 import { bookHash } from "@/lib/client/bookSource";
 import { downloadBackup, restore } from "@/lib/client/backup";
 import { ensureFonts } from "@/lib/client/fonts";
@@ -170,16 +171,21 @@ export default function Reader({ id }: { id: string }) {
         import("@/lib/three/BookScene"),
         ensureFonts(),
         loadLinen(),
+        restoreScanNavigation(),
       ]);
       if (dead) return;
       digest.current = crypto.subtle ? await bookHash(input) : "";
       if (dead) return;
       if (data.book.sha256 && digest.current && data.book.sha256 !== digest.current)
         throw new Error(translate("Файл книги повреждён."));
-      const doc = await openBook(input);
-      if (dead || !host.current) return void doc.pdf?.loadingTask.destroy();
-      pages = new PageStore(doc, data.book, settingsRef.current.paper ?? localSettings().paper);
-      await pages.init(data.book.id, digest.current);
+      pages = takeScan(id, digest.current) ?? null;
+      if (!pages) {
+        const doc = await openBook(input);
+        if (dead || !host.current) return void doc.pdf?.loadingTask.destroy();
+        pages = new PageStore(doc, data.book, settingsRef.current.paper ?? localSettings().paper);
+        await pages.init(data.book.id, digest.current);
+      }
+      const doc = pages.doc;
       await pages.getWords(data.book.lastPage);
       if (dead || !host.current) return;
       const cover = await rememberCover(data.book.id, doc, data.book.coverJpeg);
@@ -236,7 +242,7 @@ export default function Reader({ id }: { id: string }) {
       dead = true;
       scene.current = null;
       engine?.dispose();
-      pages?.dispose();
+      if (pages) releaseReader(pages);
       clearTimeout(flashTimer.current);
     };
   }, [id, snapshot]);

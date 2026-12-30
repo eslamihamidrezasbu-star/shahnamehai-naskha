@@ -45,6 +45,8 @@ The [React reader](../src/components/reader/Reader.tsx) coordinates the scene wi
 
 PDF.js supplies word positions for PDFs with text. For a scan, [Tesseract.js workers](../src/lib/client/ocr.ts) return words and bounding boxes. Bookworm normalizes the coordinates to page dimensions, so the reader can highlight text on the page image at different zoom levels.
 
+[Background scans](../src/lib/client/backgroundScans.ts) keep the document and workers alive in the current tab when the reader releases its graphics. Reopening the same book checks the file hash before reusing the job. When a detached job finishes, the library keeps only a short notice and releases the document. Offline navigation can replace the page, so Bookworm passes book IDs, file hashes and page ranges through session storage and resumes from the local cache. It never restarts a download automatically.
+
 [Scan results](../src/lib/client/scanCache.ts) stay on the device. Each recognition language has a separate text layer. Switching languages keeps earlier results available. The [PDF exporter](../src/lib/client/searchablePdf.ts) adds a searchable layer to a new document and leaves the library copy untouched.
 
 ## Storage and sync

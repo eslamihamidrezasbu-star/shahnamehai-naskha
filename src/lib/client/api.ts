@@ -1,3 +1,4 @@
+import { dismissScan, saveScanNavigation } from "./backgroundScans";
 import type { BookMeta } from "../types";
 import { newRevision } from "./conflicts";
 import { bookHash, source, type BookStream } from "./bookSource";
@@ -14,7 +15,10 @@ export const isStatic = process.env.NEXT_PUBLIC_BOOKWORM_STATIC === "true";
 export const basePath = process.env.NEXT_PUBLIC_BOOKWORM_PATH || "";
 export const readerPath = (id: string) => isStatic ? "/read/?id=" + encodeURIComponent(id) : "/read/" + id;
 export function navigate(router: { push(path: string): void }, path: string) {
-  if (!navigator.onLine && navigator.serviceWorker?.controller) location.assign(basePath + path);
+  if (!navigator.onLine && navigator.serviceWorker?.controller) {
+    saveScanNavigation();
+    location.assign(basePath + path);
+  }
   else router.push(path);
 }
 export { normalizeKey, libraryKey, setLibraryKey, formatKey } from "./remote";
@@ -69,8 +73,10 @@ export const openScanCache = async (id: string, hash: string) =>
   remoteLibrary() ? (await openDevice()).scanCache(id, hash) : local.scanCache(id, hash);
 
 export const listBooks = async () => remoteLibrary() ? (await openDevice()).list() : local.listBooks();
-export const deleteBook = async (id: string) =>
-  remoteLibrary() ? (await openDevice()).remove(id) : local.deleteBook(id);
+export async function deleteBook(id: string) {
+  dismissScan(id);
+  return remoteLibrary() ? (await openDevice()).remove(id) : local.deleteBook(id);
+}
 
 export async function downloadBook(book: BookMeta, progress: (p: number) => void) {
   if (!remoteLibrary()) return local.downloadBook(book, progress);

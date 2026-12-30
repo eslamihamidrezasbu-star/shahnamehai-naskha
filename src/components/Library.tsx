@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import LibraryScans from "./LibraryScans";
 import LampPull from "./LampPull";
 import { Bookcase, MoveDialog } from "./Bookcase";
 import { moveBooks, shelfNames } from "@/lib/client/shelves";
@@ -462,6 +463,7 @@ export default function Library() {
           </button>
         </div>
       </header>
+      <LibraryScans />
 
       {!online && (cloud || !isStatic) && !inspecting && !opening && !panel && <p role="status" className="backup-reminder glass rounded-2xl px-3 py-2 text-xs text-[#ebd4a1]">
         {tr("Без сети · Правки синхронизируются после подключения")}
