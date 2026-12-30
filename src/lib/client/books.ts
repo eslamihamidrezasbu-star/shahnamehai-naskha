@@ -195,8 +195,56 @@ async function archive(input: BookSource, blocks: Block[], expected?: string) {
 }
 
 // Storage retains original bytes, including for libraries created before multi-format support.
+// Shahnamehai: Live on-demand Archive.org IIIF manuscript streaming (no full download)
+interface ShahnamehIiifManifest {
+  shahnamehai_iiif: 1;
+  title: string;
+  author: string;
+  totalPages: number;
+  rtlSpread?: boolean;
+  urlTemplate: string;
+  coverUrl?: string;
+}
+
+function openIiifManifest(manifest: ShahnamehIiifManifest, blocks: Block[]) {
+  const total = Math.max(1, manifest.totalPages || 1);
+  const makePic = (idx: number): Picture => {
+    const padded = String(idx).padStart(4, "0");
+    const url = manifest.urlTemplate.replace("{page4}", padded);
+    return async () => {
+      const res = await fetch(url, { mode: "cors" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return createImageBitmap(await res.blob());
+    };
+  };
+
+  for (let i = 0; i < total; i++) {
+    // RTL Persian spread pairing: swap odd/even pairs so Page 1 sits on the right leaf and Page 2 on the left leaf
+    let sourceIdx = i;
+    if (manifest.rtlSpread && i > 0) {
+      if (i % 2 === 1 && i + 1 < total) sourceIdx = i + 1;
+      else if (i % 2 === 0) sourceIdx = i - 1;
+    }
+    blocks.push({ image: makePic(sourceIdx) });
+  }
+  const cover = manifest.coverUrl
+    ? async () => {
+        const res = await fetch(manifest.coverUrl!, { mode: "cors" });
+        return createImageBitmap(await res.blob());
+      }
+    : makePic(1);
+  return { title: manifest.title, author: manifest.author, format: "cbz", cover };
+}
 export async function openBook(input: BookSource, expected?: string) {
   const head = new TextDecoder().decode(await input.read(0, Math.min(1024, input.size)));
+  if (head.trimStart().startsWith("{") && head.includes('"shahnamehai_iiif"')) {
+    const fullText = decode(await input.read(0, input.size));
+    const manifest = JSON.parse(fullText) as ShahnamehIiifManifest;
+    const iiifBlocks: Block[] = [];
+    const iiifMeta = openIiifManifest(manifest, iiifBlocks);
+    const flow = await paginate(iiifBlocks);
+    return { flow, ...iiifMeta, numPages: flow.numPages };
+  }
   if (expected === "pdf" || (!expected && head.includes("%PDF-") && !head.startsWith("PK"))) {
     const pdf = await openPdf(input).catch(error => {
       if (error?.name === "InvalidPDFException") invalid();

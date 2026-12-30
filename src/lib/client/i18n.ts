@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import persian from "./persian.json";
 import english from "./english.json";
 import spanish from "./spanish.json";
 import german from "./german.json";
@@ -8,6 +9,7 @@ import italian from "./italian.json";
 import french from "./french.json";
 
 export const languages = {
+  fa: "پارسی",
   en: "English",
   ru: "Русский",
   es: "Español",
@@ -19,7 +21,7 @@ export type Language = keyof typeof languages;
 export function isLanguage(value: string | null): value is Language {
   return value !== null && Object.hasOwn(languages, value);
 }
-export const DEFAULT_LANGUAGE: Language = "en";
+export const DEFAULT_LANGUAGE: Language = "fa";
 const preference = "bookworm.language";
 const event = "bookworm:language";
 let fallback: Language | undefined;
@@ -30,12 +32,17 @@ function current(): Language {
   try {
     const value = localStorage.getItem(preference);
     return isLanguage(value) ? value : DEFAULT_LANGUAGE;
+  } catch {
+    return DEFAULT_LANGUAGE;
   }
-  catch { return DEFAULT_LANGUAGE; }
 }
 export function setLanguage(language: Language) {
-  try { localStorage.setItem(preference, language); fallback = undefined; }
-  catch { fallback = language; }
+  try {
+    localStorage.setItem(preference, language);
+    fallback = undefined;
+  } catch {
+    fallback = language;
+  }
   window.dispatchEvent(new Event(event));
 }
 function subscribe(listener: () => void) {
@@ -55,6 +62,7 @@ function translator(dictionary: Record<string, string>, singlePage?: string) {
   };
 }
 const translators = {
+  fa: translator(persian, "۱ برگ"),
   en: translator(english, "1 page"),
   ru: translator({}),
   es: translator(spanish, "1 página"),
@@ -62,18 +70,22 @@ const translators = {
   it: translator(italian, "1 pagina"),
   fr: translator(french, "1 page"),
 } satisfies Record<Language, ReturnType<typeof translator>>;
-export const translate = (text: string, ...args: (string | number)[]) => translators[current()](text, ...args);
+export const translate = (text: string, ...args: (string | number)[]) =>
+  translators[current()](text, ...args);
 
-// Cloud errors carry message keys. HTTP errors may include a status instead.
 export class ServiceError extends Error {
   constructor(key: unknown, status: number) {
-    super(typeof key === "string" && Object.hasOwn(english, key)
-      ? translate(key) : translate("Ошибка сервера ({0})", status));
+    super(
+      typeof key === "string" && Object.hasOwn(english, key)
+        ? translate(key)
+        : translate("Ошибка сервера ({0})", status)
+    );
   }
 }
 export function serviceMessage(error: unknown, fallback: string) {
   if (error instanceof ServiceError) return error.message;
-  if (error instanceof Error && Object.hasOwn(english, error.message)) return translate(error.message);
+  if (error instanceof Error && Object.hasOwn(english, error.message))
+    return translate(error.message);
   return translate(fallback);
 }
 

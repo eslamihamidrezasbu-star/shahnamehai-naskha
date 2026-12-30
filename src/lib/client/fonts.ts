@@ -1,12 +1,11 @@
-/** Canvas-текстуры рисуются сразу, поэтому шрифты нужно загрузить заранее. */
+/** بارگذاری پیشاپیش فونت فارسی (Peyda / Vazirmatn) برای بافت‌های سه‌بعدی جلد و برگ‌ها */
 export function ensureFonts() {
-  const sample = "Абвгд Abcde 123";
+  const sample = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی ۱۲۳";
   const faces = [
-    "400 20px 'Old Standard TT'",
-    "700 20px 'Old Standard TT'",
-    "italic 400 20px 'Old Standard TT'",
-    "400 20px 'PT Serif'",
-    "700 20px 'PT Serif'",
+    "400 20px 'Peyda'",
+    "700 20px 'Peyda'",
+    "400 20px 'Vazirmatn'",
+    "700 20px 'Vazirmatn'",
   ];
   return Promise.race([
     Promise.all(faces.map((f) => document.fonts.load(f, sample))).catch(() => []),

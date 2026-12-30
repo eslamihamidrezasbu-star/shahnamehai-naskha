@@ -31,7 +31,59 @@ const library = () => connection ??= connect();
 const range = (id: string) => IDBKeyRange.bound([id, ""], [id, "\uffff"]);
 
 export const clearLocalHistory = async () => (await library()).clear("history");
-export const listBooks = async () => (await library()).getAll("books");
+const BAYSONGHORI_ID = "baysonghori-shahnameh-iiif";
+const BAYSONGHORI_BASE =
+  "https://iiif.archive.org/image/iiif/3/baysonghori%2FBaysonghori%20%D8%B4%D8%A7%D9%87%D9%86%D8%A7%D9%85%D9%87%20%D8%A8%D8%A7%DB%8C%D8%B3%D9%86%D9%82%D8%B1%DB%8C_jp2.zip%2FBaysonghori%20%D8%B4%D8%A7%D9%87%D9%86%D8%A7%D9%85%D9%87%20%D8%A8%D8%A7%DB%8C%D8%B3%D9%86%D9%82%D8%B1%DB%8C_jp2%2FBaysonghori%20%D8%B4%D8%A7%D9%87%D9%86%D8%A7%D9%85%D9%87%20%D8%A8%D8%A7%DB%8C%D8%B3%D9%86%D9%82%D8%B1%DB%8C_";
+
+let seededOnce = false;
+async function ensureShahnamehManuscripts() {
+  if (seededOnce) return;
+  seededOnce = true;
+  try {
+    const db = await library();
+    const existing = await db.get("books", BAYSONGHORI_ID);
+    if (existing) return;
+    const manifestJson = JSON.stringify({
+      shahnamehai_iiif: 1,
+      title: "شاهنامهٔ بایسنقری",
+      author: "حکیم ابوالقاسم فردوسی",
+      totalPages: 696,
+      rtlSpread: true,
+      urlTemplate: `${BAYSONGHORI_BASE}{page4}.jp2/full/1100,/0/default.jpg`,
+      coverUrl: `${BAYSONGHORI_BASE}0001.jp2/full/480,/0/default.jpg`,
+    });
+    const blob = new Blob([manifestJson], { type: "application/json" });
+    const meta: BookMeta = {
+      id: BAYSONGHORI_ID,
+      title: "شاهنامهٔ بایسنقری",
+      author: "حکیم ابوالقاسم فردوسی",
+      format: "cbz",
+      pageCount: 696,
+      size: blob.size,
+      chunkCount: 1,
+      color: "#4a2c18",
+      lastPage: 1,
+      lastDevice: "",
+      lastOpenedAt: null,
+      createdAt: new Date().toISOString(),
+      publication: {
+        publisher: "کتابخانهٔ شاهنامه‌ای — بایگانی جهانی",
+        published: "۸۰۹ خورشیدی (هرات)",
+        language: "fa",
+        description: "دست‌نویس نگارگری‌شدهٔ شاهنامهٔ بایسنقری با بارگذاری زنده و برگ‌به‌برگ.",
+      },
+    };
+    const tx = db.transaction(["books", "files"], "readwrite");
+    await Promise.all([
+      tx.objectStore("files").put(blob, BAYSONGHORI_ID),
+      tx.objectStore("books").put(meta, BAYSONGHORI_ID),
+      tx.done,
+    ]);
+  } catch {
+    seededOnce = false;
+  }
+}
+export const listBooks = async () => { await ensureShahnamehManuscripts(); return (await library()).getAll("books"); };
 export async function getBook(id: string) {
   const tx = (await library()).transaction(["books", "marks"]);
   const [book, annotations] = await Promise.all([
