@@ -51,6 +51,12 @@ async function books() {
 try {
   await page.goto(base);
   await page.getByText("Add sample book").waitFor();
+  await click("Sources");
+  await dialog.getByText("OPDS catalog").waitFor();
+  assert.equal(await dialog.getByText("Z-Library").count(), 0);
+  assert.equal(await page.evaluate(() => performance.getEntriesByType("resource")
+    .some(entry => entry.name.includes("/api/zlibrary"))), false);
+  await close();
   await page.locator('input[type="file"]').first().setInputFiles(["Tide", "Other"].map(name => ({
     name: name + ".txt", mimeType: "text/plain", buffer: Buffer.from((name + " story\n").repeat(100)),
   })));

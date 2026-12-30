@@ -3,7 +3,7 @@ import { labels, volume, type BookDetails } from "./classification";
 import { translate as tr } from "./i18n";
 import { extension, preference, type ImportItem } from "./importBooks";
 
-type Access = { origin: string; authorization: string };
+type Access = { origin: string; authorization: string; zlibrary?: boolean };
 export function basicAccess(url: string, username: string, password: string): Access | undefined {
   if (!username && !password) return;
   const { origin, protocol, hostname } = new URL(url);
@@ -59,14 +59,20 @@ async function request(href: string, book: boolean, access?: Access, signal?: Ab
       throw new Error(tr("Браузер мог заблокировать HTTP-запрос со страницы HTTPS. Используйте адрес HTTPS или запустите Bookworm на localhost."));
     throw new Error(tr("Не удалось связаться с сервером. Проверьте адрес, подключение к сети и разрешения CORS для каталога и файлов книг."));
   }
-  const response = await fetch(href, {
+  const response = await fetch(access?.zlibrary ? "/api/zlibrary" : href, {
+    method: access?.zlibrary ? "POST" : "GET",
+    redirect: access?.zlibrary ? "error" : "follow",
     credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: {
+    headers: access?.zlibrary ? {
+      "X-Bookworm-Zlib": access.authorization, "X-Bookworm-Feed": href,
+    } : {
       ...(!book ? { Accept: "application/atom+xml, application/opds+json, application/json, application/xml" } : {}),
       ...(access && new URL(href).origin === access.origin ? { Authorization: access.authorization } : {}),
     },
   }).catch(networkError);
+  if (access?.zlibrary && response.status === 502) throw new Error(tr("Проверьте, запущен ли zlib opds на сервере Bookworm."));
+  if (access?.zlibrary && response.status === 503) throw new Error(tr("Выполните zlib login на сервере Bookworm."));
   if (response.status === 401) throw new Error(tr("Сервер требует авторизации (HTTP 401). Проверьте логин и пароль."));
   if (response.status === 403) throw new Error(tr("Сервер запретил доступ (HTTP 403). Проверьте права на каталог и файлы."));
   if (response.status === 404) throw new Error(tr("Адрес не найден (HTTP 404). Проверьте ссылку на каталог или книгу."));
@@ -89,7 +95,7 @@ async function request(href: string, book: boolean, access?: Access, signal?: Ab
   }));
   const blob = await new Response(bounded, { headers: { "Content-Type": type } }).blob()
     .catch(error => { if (size > limit) throw tooLarge(); return networkError(error); });
-  return { blob, url: response.url || href };
+  return { blob, url: access?.zlibrary ? href : response.url || href };
 }
 
 function atom(raw: string, base: string): Feed {
@@ -153,7 +159,7 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
   };
   const art = pub.images?.[0] ?? pub.links.find(l => relations(l).some(r =>
     /^https?:\/\/opds-spec\.org\/image(\/thumbnail)?$/.test(r)));
-  const cover = art && resolve(art.href, base);
+  const cover = !access?.zlibrary && art && resolve(art.href, base);
   for (const link of pub.links) {
     if (!relations(link).some(r => /^https?:\/\/opds-spec\.org\/acquisition(\/open-access)?$/.test(r))) continue;
     const url = resolve(link.href, base);

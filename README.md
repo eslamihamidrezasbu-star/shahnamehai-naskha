@@ -47,6 +47,8 @@ To try it without installing anything, [open the hosted reader](https://resarytr
 
 Open **[Sources](docs/reading.md#sources-and-collections)** to link a Calibre folder or browse a Calibre, Calibre-Web-Automated or OPDS server. Select the books to import. When a catalog offers several formats, choose one before downloading. Linked Calibre folders are read-only. Review changes to book details and covers on the next scan.
 
+For an optional Z-Library source on a private Next.js server, follow the [setup guide](docs/zlibrary.md). GitHub Pages works independently of this service.
+
 | To do this | Open |
 | --- | --- |
 | Keep a list of unread books added in the last 30 days | **[Collections](docs/reading.md#smart-shelves)**. Choose **Unread**, enter **30**, name the smart shelf and save it. |
