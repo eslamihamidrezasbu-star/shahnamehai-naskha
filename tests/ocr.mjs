@@ -30,6 +30,7 @@ async function checkExport(page, scans, total) {
         continue;
       }
       assert.match(text, /библиотека.*public library/i);
+      assert.doesNotMatch(text, /ÃÓÊ|Heading/);
       assert.equal(text.match(/library/gi).length, 1);
       const english = items.find(item => /public/i.test(item.str));
       const view = sheet.getViewport({ scale: 1 });
@@ -212,6 +213,7 @@ try {
   const png = Buffer.from(image.split(",")[1], "base64");
   await check("Scan.cbz", Buffer.from(zipSync({ "1.png": png, "2.png": png, "3.png": png })), 3);
   const mixed = await PDFDocument.load(pdf);
+  mixed.getPage(0).drawText("Heading ÃÓÊÀÊÈÇÞÄÖÉÛ", { opacity: 0, x: 40, y: 500 });
   mixed.addPage().drawText("Original digital text", { x: 40, y: 500 });
   await check("Scan.pdf", Buffer.from(await mixed.save()));
 } finally {

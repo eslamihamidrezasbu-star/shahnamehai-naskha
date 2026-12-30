@@ -73,7 +73,8 @@ function SearchResults({ store, q, onJump }: {
     let visited = 0;
     function match(page: number, words: Word[]) {
       const range = findRange(words, query);
-      if (!range || found.has(page) || found.size >= 120) return;
+      if (!range) return found.delete(page);
+      if (found.size >= 120 && !found.has(page)) return;
       const join = (a: number, b: number) => words.slice(Math.max(0, a), b).map(w => w.t).join(" ");
       found.set(page, {
         page,

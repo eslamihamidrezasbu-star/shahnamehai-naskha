@@ -42,6 +42,31 @@ export interface Word {
 
 export type Rect = [number, number, number, number];
 
+// Broken PDF character maps can leave headings intact but turn the body
+// into long runs of Latin-1 symbols. Check across word boundaries too.
+export function readablePdfWords(words: Word[]) {
+  const suspect = /[\u00a1-\u00ff\uFFFD\uE000-\uF8FF\u0080-\u009F]/gu;
+  const damaged = new Set<number>();
+  for (let i = 0; i < words.length;) {
+    const start = i;
+    let size = 0, unusual = 0, invalid = 0;
+    while (i < words.length) {
+      const t = words[i].t;
+      const count = t.match(suspect)?.length ?? 0;
+      if (!count || count * 2 < t.length) break;
+      size += t.length;
+      unusual += count;
+      invalid += t.match(/[\uFFFD\uE000-\uF8FF\u0080-\u009F]/gu)?.length ?? 0;
+      i++;
+    }
+    if (invalid >= 3 || (unusual >= 8 && unusual >= size * .7)) {
+      for (let j = start; j < i; j++) damaged.add(j);
+    }
+    if (i === start) i++;
+  }
+  return damaged.size ? words.filter((_, i) => !damaged.has(i)) : words;
+}
+
 export interface OutlineItem {
   title: string;
   page: number;

@@ -1,6 +1,6 @@
 import fontkit from "@pdf-lib/fontkit";
 import {
-  PDFDocument, type PDFFont, type PDFPage, TextRenderingMode, beginText, endText,
+  PDFDocument, PDFName, type PDFFont, type PDFPage, TextRenderingMode, beginText, endText,
   popGraphicsState, pushGraphicsState, setFontAndSize, setTextMatrix, setTextRenderingMode, showText,
 } from "pdf-lib";
 import type { PDFDocumentProxy } from "pdfjs-dist";
@@ -48,8 +48,29 @@ async function imagePage(output: PDFDocument, store: PageStore, n: number) {
 }
 
 async function originalPage(output: PDFDocument, input: PDFDocumentProxy, n: number) {
-  const view = (await input.getPage(n)).getViewport({ scale: 1 });
-  return { page: output.getPage(n - 1), width: view.width, height: view.height,
+  const source = await input.getPage(n);
+  const view = source.getViewport({ scale: 1 });
+  const page = output.getPage(n - 1);
+  // Only OCR pages reach here. If a broken text layer was replaced, keep
+  // its visible appearance without copying its searchable glyphs twice.
+  const content = await source.getTextContent();
+  if (content.items.some(item => "str" in item && item.str.trim() && item.width)) {
+    const scale = Math.min(3, Math.sqrt(4000000 / (view.width * view.height)));
+    const viewport = source.getViewport({ scale, rotation: 0 });
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil(viewport.width);
+    canvas.height = Math.ceil(viewport.height);
+    try {
+      await source.render({ canvas, viewport, annotationMode: 0 }).promise;
+      const image = await output.embedJpg(canvas.toDataURL("image/jpeg", .96));
+      const [x, y, right, top] = source.view;
+      page.node.delete(PDFName.of("Contents"));
+      page.drawImage(image, { x, y, width: right - x, height: top - y });
+    } finally {
+      canvas.width = canvas.height = 1;
+    }
+  }
+  return { page, width: view.width, height: view.height,
     point: (x: number, y: number) => view.convertToPdfPoint(x, y) };
 }
 

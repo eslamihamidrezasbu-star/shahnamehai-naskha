@@ -1,5 +1,5 @@
 import { resolveWrite, revise, versionOf } from "../src/lib/client/conflicts.ts";
-import { textAnchor } from "../src/lib/client/pdf.ts";
+import { readablePdfWords, textAnchor } from "../src/lib/client/pdf.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as tick } from "node:timers/promises";
@@ -13,6 +13,13 @@ import { adjustScan } from "../src/lib/client/scans.ts";
 import { bookHash, source, chunkSize } from "../src/lib/client/bookSource.ts";
 import { archiveReader, archiveWriter } from "../src/lib/client/archiveFile.ts";
 import { changeGroup, compareSeries, facets, labels, matches, volume } from "../src/lib/client/classification.ts";
+
+test("broken PDF font mappings do not hide readable headings or multilingual text", () => {
+  const good = "МОГУТ ЛИ РОБОТЫ ЭТО ДЕЛАТЬ? bibliothèque Straße español città déjà vu".split(" ").map(t => ({ t }));
+  assert.deepEqual(readablePdfWords([...good, { t: "¼ÂÓ×ÑÓÂÊÃÇÉ¾" }, { t: "ÆÉÛÝ" }]), good);
+  assert.deepEqual(readablePdfWords([...good, { t: "���" }]), good);
+  assert.deepEqual(readablePdfWords(good), good);
+});
 
 test("library categories combine without losing existing tags or series numbers", () => {
   const book = { title: "River", series: "Tides", seriesIndex: 2, collections: ["Travel"],

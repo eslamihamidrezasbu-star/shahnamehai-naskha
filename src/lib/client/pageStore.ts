@@ -7,7 +7,7 @@ import { translate as tr } from "@/lib/client/i18n";
 import type { BookDocument } from "./books";
 import * as THREE from "three";
 import type { Annotation } from "@/lib/types";
-import type { Rect, Word } from "./pdf";
+import { readablePdfWords, type Rect, type Word } from "./pdf";
 import { alignInk } from "./inkBounds";
 import { markBounds } from "./markLabels";
 import { PAPERS, Settings } from "./settings";
@@ -32,6 +32,7 @@ class TextLayer {
   wordsNow = new Map<number, Word[]>();
   aligned = new Set<number>();
   recognized = new Set<number>();
+  damaged = new Set<number>();
   unsaved = new Set<number>();
   saving = 0;
   constructor(readonly language: ScanLanguage, readonly cache?: ScanCache) {}
@@ -78,7 +79,7 @@ export class PageStore {
     const existing = await this.getWords(n);
     signal.throwIfAborted();
     if (this.text.unsaved.has(n)) await this.saveScan(n, existing);
-    if (existing.length || this.hasScan(n)) return existing;
+    if (this.hasScan(n) || (existing.length && !this.text.damaged.has(n))) return existing;
     signal.throwIfAborted();
     // Bound pixels even for landscape books. Reuse a full-resolution render
     // when the reader already has this page on screen.
@@ -88,6 +89,7 @@ export class PageStore {
     signal.throwIfAborted();
     const words = await reader.read(raw, signal);
     signal.throwIfAborted();
+    if (!words.length && existing.length) return existing;
     if (!this.disposed) {
       this.text.recognized.add(n);
       this.text.words.set(n, Promise.resolve(words));
@@ -769,7 +771,9 @@ export class PageStore {
       }
       separated = item.hasEOL || /\s$/.test(item.str);
     }
-    return words;
+    const readable = readablePdfWords(words);
+    if (readable.length !== words.length) layer.damaged.add(n);
+    return readable;
   }
 
   dispose() {
