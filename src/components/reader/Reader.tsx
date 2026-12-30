@@ -54,6 +54,7 @@ import ToolTray, { TOOL_KEYS } from "./ToolTray";
 import { FullscreenButton, PanelsButton } from "./ViewControls";
 import { useAnnotations } from "./useAnnotations";
 
+const UNDERLINE_COLORS = ["#c0392b", ...MARK_COLORS];
 const BOOKMARK_COLORS = ["#b3262f", "#1f6b5a", "#2d4a8a", "#a86a12", "#6d2f7a"];
 
 export default function Reader({ id }: { id: string }) {
@@ -97,7 +98,7 @@ export default function Reader({ id }: { id: string }) {
     pen: "#1d3a8a",
     pencil: "#2b2b2b",
     highlight: "#f7d648",
-    underline: "#c0392b",
+    underline: UNDERLINE_COLORS[0],
     note: "#f7d648",
     eraser: "#eceae4",
   });
@@ -393,10 +394,10 @@ export default function Reader({ id }: { id: string }) {
 
   const pickTool = useCallback(
     (t: Tool) => {
-      setToolOptions(t === tool && t !== "hand" && t !== "eraser" ? !toolOptions : false);
+      setToolOptions(open => t === tool ? !open && t !== "hand" && t !== "eraser" : t === "underline");
       setTool(t);
     },
-    [tool, toolOptions],
+    [tool],
   );
 
   const leave = useCallback(() => {
@@ -474,7 +475,7 @@ export default function Reader({ id }: { id: string }) {
           setSide(null);
           setShowSettings(false);
         } else if (reading) closeReading();
-        else if (tool !== "hand") setTool("hand");
+        else if (tool !== "hand") pickTool("hand");
         else if (!s.resetFocus()) leave();
         return;
       }
@@ -486,7 +487,9 @@ export default function Reader({ id }: { id: string }) {
       else if (k === "ArrowLeft" || k === "PageUp") s.prev();
       else if (k === "Home") jump(1);
       else if (k === "End") jump(store!.count);
-      else if (TOOL_KEYS[k]) setTool(TOOL_KEYS[k]);
+      else if (TOOL_KEYS[k]) {
+        if (!e.repeat) pickTool(TOOL_KEYS[k]);
+      }
       else if (k === "KeyB") toggleBookmark();
       else if (k === "KeyR" && returnTo) jump(returnTo);
       else if (k === "Equal" || k === "NumpadAdd") s.zoomBy(1.3);
@@ -502,7 +505,7 @@ export default function Reader({ id }: { id: string }) {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [step, note, side, showSettings, reading, closeReading, tool, leave, jump, store, toggleBookmark, returnTo, update, tr, peek, held, pin, page, mapOpen, sheetOpen, openFocus, togglePanels]);
+  }, [step, note, side, showSettings, reading, closeReading, tool, pickTool, leave, jump, store, toggleBookmark, returnTo, update, tr, peek, held, pin, page, mapOpen, sheetOpen, openFocus, togglePanels]);
 
   const saveNote = (text: string, color: string) => {
     if (!note) return;
@@ -569,13 +572,16 @@ export default function Reader({ id }: { id: string }) {
       </button>
     </>
   );
+  const paletteColors = tool === "underline" ? UNDERLINE_COLORS :
+    tool === "pen" || tool === "pencil" ? INK_COLORS : MARK_COLORS;
   const toolPalette = toolOptions && (
-    <div className="glass rise flex items-center gap-3 rounded-full px-4 py-2">
-      {(tool === "pen" || tool === "pencil" ? INK_COLORS : MARK_COLORS).map((c) => (
+    <div className="glass rise flex items-center gap-3 rounded-full px-4 py-2 max-[380px]:gap-1.5 max-[380px]:px-2">
+      {paletteColors.map((c) => (
         <button
           key={c}
           className={`h-7 w-7 cursor-pointer rounded-full border-2 ${colors[tool] === c ? "border-white" : "border-white/20"}`}
           style={{ background: c }}
+          aria-pressed={colors[tool] === c}
           onClick={() => setColors((v) => ({ ...v, [tool]: c }))}
           aria-label={tr("Цвет")}
         />
@@ -706,7 +712,7 @@ export default function Reader({ id }: { id: string }) {
                 <CornerUpLeft size={15} /> {tr("Вернуться, где я читал") + " · " + tr("стр.")} {returnTo}
               </button>
             )}
-            {toolPalette}
+            {!sheetOpen && toolPalette}
             <div className="flex w-[min(520px,92vw)] items-center gap-2 text-xs text-white/75">
               {mapButton}
               <input

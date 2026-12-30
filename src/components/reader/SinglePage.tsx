@@ -146,7 +146,7 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
       else if (e.code === "KeyW" && !e.repeat) setFit(f => !f);
       else if (e.code === "KeyI" && !e.repeat) toggle();
       else if (e.code === "KeyD" && !e.repeat) onClose();
-      else if (shortcut) { setVisible(true); onTool(shortcut); }
+      else if (shortcut && !e.repeat) { setVisible(true); onTool(shortcut); }
       else return;
       e.preventDefault();
     }}
@@ -168,7 +168,7 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
           <button className="icon-btn" data-on={fit} aria-pressed={fit} aria-label={tr("Вписать страницу")}
             title={tr("Вписать страницу (W)")} onClick={() => setFit(f => !f)}><Shrink size={17}/></button>
         </div>
-        <div className="flex flex-col items-center max-[959px]:absolute max-[959px]:bottom-1 max-[959px]:left-1/2 max-[959px]:-translate-x-1/2">
+        <div className="flex flex-col items-center max-[959px]:absolute max-[959px]:bottom-1 max-[959px]:left-1/2 max-[959px]:z-10 max-[959px]:-translate-x-1/2">
           {toolbar}
         </div>
         <div className="flex">
