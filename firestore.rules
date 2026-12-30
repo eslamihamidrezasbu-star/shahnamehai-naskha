@@ -9,6 +9,8 @@ rules_version = '2';
 // books/{id} and descendants are read-only legacy data with explicit cleanup.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Capability probe. Only a missing document may be read.
+    match /bookwormFeatures/eraseV1 { allow get: if resource == null; }
     match /vaults/{vault} {
       function validAddress() { return vault.matches('[0-9a-f]{64}'); }
       function root() { return get(/databases/$(database)/documents/vaults/$(vault)).data; }
@@ -20,6 +22,8 @@ service cloud.firestore {
       function locked(data) {
         return 'lock' in data && request.time < data.since + duration.value(60, 'm');
       }
+      // A retired root is terminal. Cleanup never grants access to read its contents.
+      function retired() { return validAddress() && 'revoked' in root(); }
       function writable() { return live() && !locked(root()); }
       function encrypted(limit) {
         return request.resource.data.keys().hasOnly(['box'])
@@ -47,29 +51,35 @@ service cloud.firestore {
       // Permanent tombstone, never delete or recreate a retired address.
       allow create, update: if validAddress() && isValidVault();
       match /reading/{hash} {
+        allow delete: if retired();
         function allowed() { return hash.matches('[0-9a-f]{64}') && live(); }
         allow get: if allowed();
         allow list: if live() && locked(root());
         allow create, update: if allowed() && writable() && encrypted(160);
         match /marks/{mark} {
+          allow delete: if retired();
           allow get, list: if allowed();
           allow create, update: if allowed() && writable() && encrypted(240000);
           match /history/{revision} {
+            allow delete: if retired();
             allow get, list: if allowed();
             allow create: if allowed() && writable() && encrypted(240000);
           }
         }
       }
       match /books/{book} {
+        allow delete: if retired();
         allow get, list: if live();
         allow delete: if writable();
         match /chunks/{part} {
+          allow delete: if retired();
           allow get: if live();
           allow delete: if writable();
         }
         match /marks/{mark} {
+          allow delete: if retired();
           allow get, list: if live();
-          match /history/{revision} { allow get, list: if live(); }
+          match /history/{revision} { allow delete: if retired(); allow get, list: if live(); }
         }
       }
     }

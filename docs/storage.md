@@ -8,10 +8,10 @@
 
 | Edition | Book files on each device | Reading data |
 | --- | --- | --- |
-| GitHub Pages, default | IndexedDB | This browser profile only |
-| GitHub Pages with sync | Encrypted IndexedDB | Firestore records keyed by file fingerprint, with encrypted progress and annotations |
-| Local development | IndexedDB | PGlite in `.folio-db/` by default |
-| Self-hosted server | IndexedDB | PostgreSQL via `DATABASE_URL` |
+| All editions, default | IndexedDB | This browser profile only |
+| GitHub Pages with sync | Encrypted IndexedDB | Firestore records keyed by library-specific ID for new libraries, with encrypted progress and annotations |
+| Local development with sync | Encrypted IndexedDB | PGlite in `.folio-db/` |
+| Self-hosted server with sync | Encrypted IndexedDB | PostgreSQL via `DATABASE_URL` |
 
 Use HTTPS or localhost for sync and backups. Without Web Crypto, Bookworm falls back to browser-only storage. See [How the storage layers fit together](architecture.md#storage-and-sync) for the differences between local copies and remote records.
 
@@ -34,6 +34,14 @@ To put a bookmark back on page 42, Bookworm only needs to identify the file and 
 If you used an earlier release, [check for uploaded copies](#move-files-from-an-older-installation) before changing your sync code.
 
 ## Install Bookworm and read offline
+
+When an updated offline copy is ready, choose **Update now** in the library or **Later** to keep reading. You can return to **About Bookworm** to apply it. Finish imports and close other Bookworm windows first. The browser can also activate a waiting update normally after all windows close. No update prompt interrupts the reader.
+
+**About Bookworm** shows the current version and local release notes. On self-hosted builds, **Check for updates** asks GitHub for the latest stable release. Automatic checks are off by default. If enabled, they run when Bookworm is visible and online, with a day between attempts. Turning them off cancels a pending automatic check. A request already sent cannot be recalled.
+
+GitHub can see your public IP address, request time, browser headers and the repository being checked. The check uses an isolated frame with an opaque origin, omits credentials and referrer, and sends no library content, server address or installed version. If isolation or cross-origin access is blocked, the check fails without a direct fallback. Opening the release history or notes is a separate visit to GitHub and may use your GitHub login.
+
+The preference, last check and skipped version stay in this browser. A manual check shows a skipped version again. Only the host can deploy new server files. To disable GitHub API checks entirely, use the **no-checks** archive or build with `BOOKWORM_UPDATE_CHECKS=off`. This does not disable updates from your own host or other features such as optional cloud sync.
 
 Open the production build on HTTPS or localhost. In **About Bookworm** on the shelf, wait for **Bookworm is ready for offline use**. Choose **Install Bookworm** where offered, or use the browser’s install menu. In Safari on iPhone or iPad, choose **Share → Add to Home Screen**. Check readiness in the installed app before disconnecting.
 
@@ -83,11 +91,11 @@ Pending changes are recorded in this browser's IndexedDB, separately for each bo
 
 ## Sync across devices
 
-Sync uses the SHA-256 fingerprint, reading position and timestamp, and annotations (including bookmarks, drawings and note history). Someone with a copy of a file can match its fingerprint. Anything you type or paste into a synced note travels with that note.
+Sync uses a library-specific ID (the file SHA-256 in older libraries until code rotation), reading position and timestamp, and annotations (including bookmarks, drawings and note history). Someone with a copy of a file can match its fingerprint. Anything you type or paste into a synced note travels with that note.
 
 Bookworm does not sync titles, authors, filenames, covers, shelves, collections, series, genres, tags, settings, device names or automatically extracted excerpts. To transfer your books and organization to a new device, restore a [full library backup](#full-library-backup) before adding the same files there. Existing matches keep their local book details.
 
-1. On GitHub Pages, open **Sync devices** and create a library. To include existing books, check **Link books in this browser**. It copies files into the linked profile on this device and syncs reading data. On the server edition, open **Sync devices** to see your code.
+1. On GitHub Pages, open **Sync devices** and create a library. To include existing books, check **Link books in this browser**. It copies files into the linked profile on this device and syncs reading data. On the server edition, open **Sync devices** and enable server sync to create a code. See the [privacy guide](../PRIVACY.md) for server access and deletion controls.
 2. Enter the same private code on the other device. Keep the code safe. It grants access to reading data and cannot be recovered.
 3. Add the same file there. Its name can be different. Bookworm matches the contents and restores marks and progress. Different file contents, even another edition with the same title, get a separate reading record.
 

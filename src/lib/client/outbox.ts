@@ -3,9 +3,14 @@ import type { Annotation } from "../types";
 
 export type Edit = { key: string; value: Annotation | null | number; at?: string; bases?: string[]; restore?: boolean };
 export type Journal = {
+  durable?: boolean;
   put: (edit: Edit) => Promise<void>;
   remove: (key: string) => Promise<void>;
 };
+
+// A reader may unmount while its last page or annotation is still being saved.
+let unsettled = 0;
+export const hasPendingEdits = () => unsettled > 0;
 
 // Serialize writes per record. A newer edit always supersedes a failed one.
 export class Outbox {
@@ -48,10 +53,11 @@ export class Outbox {
     }
     this.pending.set(edit.key, edit);
     if (!fromDisk) {
+      if (!this.writing.has(edit.key)) unsettled++;
       this.writing.add(edit.key);
       this.write(edit.key, async () => {
         await this.journal.put(edit);
-        if (this.pending.get(edit.key) === edit) this.writing.delete(edit.key);
+        if (this.pending.get(edit.key) === edit && this.journal.durable !== false && this.writing.delete(edit.key)) unsettled--;
       });
     }
     void this.flush(edit.key);
@@ -83,7 +89,7 @@ export class Outbox {
         if (this.pending.get(key) !== edit) continue;
         if (this.failed.has(key)) return;
         this.disk.delete(key);
-        this.writing.delete(key);
+        if (this.writing.delete(key)) unsettled--;
         this.pending.delete(key);
         this.revision++;
         this.changed(this.failed.size > 0, this.unsafe);

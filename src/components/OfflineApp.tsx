@@ -6,6 +6,9 @@ import { syncClosedBooks } from "@/lib/client/journal";
 import { basePath } from "@/lib/client/api";
 import { useLanguage } from "@/lib/client/i18n";
 
+import { watchUpdates } from "./AppUpdate";
+import { followReleases, ReleaseSettings } from "./Releases";
+
 type InstallEvent = Event & { prompt(): Promise<void> };
 let prompt: InstallEvent | undefined;
 let ready = false;
@@ -25,6 +28,7 @@ function subscribe(fn: () => void) {
 export const useOnline = () => useSyncExternalStore(subscribe, () => navigator.onLine, () => true);
 
 export function OfflineApp() {
+  useEffect(followReleases, []);
   useEffect(() => {
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
@@ -56,13 +60,18 @@ export function OfflineApp() {
     const installed = () => { prompt = undefined; notify(); };
     window.addEventListener("beforeinstallprompt", offer);
     window.addEventListener("appinstalled", installed);
+    let disposed = false;
+    let stop: (() => void) | undefined;
     void navigator.serviceWorker.register(basePath + "/sw.js", { scope: basePath + "/", updateViaCache: "none" })
+      .then(registration => { if (!disposed) stop = watchUpdates(registration); })
       .catch(() => {});
     void navigator.serviceWorker.ready.then(registration => {
       ready = registration.scope === location.origin + basePath + "/";
       notify();
     });
     return () => {
+      disposed = true;
+      stop?.();
       window.removeEventListener("beforeinstallprompt", offer);
       window.removeEventListener("appinstalled", installed);
     };
@@ -93,5 +102,6 @@ export function InstallApp() {
         await available.prompt();
       }}><Download size={16} />{tr("Установить Bookworm")}</button> :
       <p>{tr("Для установки выберите «Установить приложение» в меню браузера или «Поделиться» → «На экран Домой» в Safari.")}</p>)}
+    <ReleaseSettings online={online} cached={cached} />
   </section>;
 }

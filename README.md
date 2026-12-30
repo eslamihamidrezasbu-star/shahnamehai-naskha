@@ -7,12 +7,13 @@
 
 <p align="center">
   <a href="https://resarytrew.github.io/bookworm/"><img src="docs/images/open.svg" width="154" alt="Open Bookworm in your browser"></a>
-  <a href="#quick-start"><img src="docs/images/start.svg" width="154" alt="Quick start"></a>
+  <a href="#choose-your-edition"><img src="docs/images/download.svg" width="154" alt="Compare editions and download Bookworm"></a>
   <a href="#watch-the-bookworm-demo"><img src="docs/images/demo.svg" width="154" alt="Watch the demo"></a>
   <a href="docs/press.md"><img src="docs/images/media.svg" width="154" alt="Press and media"></a>
 </p>
 
 <p align="center">
+  <a href="https://github.com/resarytrew/bookworm/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/Release-v1.1.0-24493e" alt="Release v1.1.0"></a>
   <a href="https://github.com/resarytrew/bookworm/actions/workflows/pages.yml"><img src="https://github.com/resarytrew/bookworm/actions/workflows/pages.yml/badge.svg" alt="Build and deploy Bookworm"></a>
   <a href="https://nodejs.org/"><img src="https://img.shields.io/badge/Node.js-24-417e38" alt="Node.js 24"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-eed6ab" alt="MIT license"></a>
@@ -27,6 +28,36 @@
 <p align="center">
   <a href="https://resarytrew.github.io/bookworm/"><img src="docs/bookworm-preview.gif" width="768" alt="A physics textbook opens on the wooden shelf and its pages bend as the reader turns them"></a>
 </p>
+
+<p align="center">
+  <strong>Read offline &nbsp; · &nbsp; Keep your files on your device &nbsp; · &nbsp; Sync by choice</strong><br>
+  <a href="#privacy-by-default">Privacy</a> &nbsp;·&nbsp; <a href="#quick-start">Quick start</a> &nbsp;·&nbsp; <a href="docs/reading.md">Reading guide</a> &nbsp;·&nbsp; <a href="https://github.com/resarytrew/bookworm/releases/tag/v1.1.0">What’s new in 1.1.0</a>
+</p>
+
+## Choose your edition
+
+[Open Bookworm](https://resarytrew.github.io/bookworm/) to start reading immediately, or host a copy on your own HTTPS site. All three downloads include the 3D reader, offline OCR, annotations and encrypted library backups.
+
+| Edition | Best for | OPDS & Open Library | GitHub version checks | Download · v1.1.0 |
+| :--- | :--- | :---: | :---: | :--- |
+| **Standard** | Browsing catalogs and following releases | Included | Opt-in | [Standard ZIP ↓](https://github.com/resarytrew/bookworm/releases/download/v1.1.0/bookworm-v1.1.0-static-root.zip) |
+| **No Checks** | Managing updates yourself while keeping catalogs | Included | Disabled | [No Checks ZIP ↓](https://github.com/resarytrew/bookworm/releases/download/v1.1.0/bookworm-v1.1.0-no-checks-static-root.zip) |
+| **Private** | Reading from your own files with local tools | Omitted | Disabled | [Private ZIP ↓](https://github.com/resarytrew/bookworm/releases/download/v1.1.0/bookworm-v1.1.0-private-static-root.zip) |
+
+Extract the ZIP at the root of your HTTPS site. Each ZIP runs without a database or Firebase setup. For a subdirectory or your own sync service, see the [deployment guide](docs/development.md#deployment).
+
+[Release notes](https://github.com/resarytrew/bookworm/releases/tag/v1.1.0) · [All releases](https://github.com/resarytrew/bookworm/releases) · [Source code for v1.1.0](https://github.com/resarytrew/bookworm/tree/v1.1.0)
+
+## Privacy by default
+
+**Your first shelf lives in your browser.** Drop in a book and start reading without an account. You can search a scan, draw in the margin and turn pages offline.
+
+- **Keep the originals.** Bookworm recognizes matching copies on your devices, so you can sync your place and notes while keeping the files on each device.
+- **Choose when to connect.** The hosted reader encrypts your progress and annotations on your device before syncing them to Firestore. Pause sync, lock a profile or keep its code in one tab.
+- **Take your library with you.** A password-protected `.bookworm` archive carries your books, notes and reading progress to another browser.
+- **Choose a quieter setup.** Bookworm Private bundles OCR and reading tools locally and leaves out external catalogs, metadata lookups and GitHub checks.
+
+Open **About Bookworm → Privacy** to manage your data. [Read the privacy guide](PRIVACY.md) · [Security](SECURITY.md)
 
 ## Quick start
 
@@ -82,14 +113,14 @@ Bookworm uses Next.js and React for the library and reading tools. Three.js rend
 
 ## Storage and deployment
 
-**Book files stay on each device.** Sync matches copies by their SHA-256 fingerprint. To pick up on another device, connect the same library and add the same unmodified file. Renaming it is fine.
+To continue on another device, connect the same library and add the same unmodified file. Renaming it is fine.
 
 | Setup | Where progress and annotations live |
 | --- | --- |
-| GitHub Pages, default | In this browser’s IndexedDB |
-| GitHub Pages with sync | Encrypted records in Firestore |
-| Local development | PGlite in `.folio-db/` by default |
-| Self-hosted server | PostgreSQL via `DATABASE_URL` |
+| All editions by default | This browser’s IndexedDB |
+| Hosted reader with sync enabled | Encrypted records in Firestore |
+| Local development with server sync | PGlite in `.folio-db/` |
+| Self-hosted Next.js with server sync | PostgreSQL via `DATABASE_URL` |
 
 > [Back up your library](docs/storage.md#full-library-backup) before clearing site data. Clearing it removes local books and pending edits. A `.bookworm` archive includes the originals. Sync and JSON exports cannot recover a lost book file.
 
@@ -102,6 +133,7 @@ Bookworm uses Next.js and React for the library and reading tools. Three.js rend
 | `npm test` | Run the reader, annotation and translation tests |
 | `npm run typecheck` | Check TypeScript types |
 | `npm run build:pages` | Export the static site to `site/out/` |
+| `npm run build:private` | Export Private for the domain root |
 | `npm run build` | Build the Next.js server edition |
 
 See the [development guide](docs/development.md) for browser tests, database migrations and Firestore rules. The Pages workflow publishes the web app only.

@@ -44,7 +44,7 @@ Install Google Chrome and build the static site with its default `/bookworm` bas
 | `node tests/ocr.mjs` | Recognition during reading and library visits, reopening a running job, language changes, search, accented text, cached results and searchable PDFs |
 | `node tests/history.mjs` | Local note history and recovery |
 | `node tests/sha-mismatch.mjs` | An EPUB metadata edit creates a separate record. Reimporting the original restores its progress and highlight. |
-| `node tests/offline.mjs` | Offline startup, backups, local files and sync against a test API. **Also run `npm run build` first.** |
+| `npm run test:offline` | Offline startup, updates across tabs, failed installs, release checks with mocked GitHub, backups, local files and sync against a test API. **Also run `npm run build` first.** |
 
 For the large-file checks, set `BOOKWORM_LARGE_DIR` before running `node tests/offline.mjs`. Supply `300.pdf`, `300.epub`, `300.cbz` and the corresponding `500.*` files at exactly 300 and 500 MiB. Use a scanned PDF and illustrated archives, each with at least five pages. Repeat with `BOOKWORM_ENCRYPTED=1` for encrypted device storage or `BOOKWORM_TOUCH=1` for the touch-device warning. These fixtures exercise the import limit. Physical-device checks are tracked in the [roadmap](../ROADMAP.md).
 
@@ -62,17 +62,27 @@ The first command checks concurrent clients, recovery and rejected book uploads.
 
 ## Deployment
 
+### Updates and releases
+
+Bookworm tracks two versions independently. The package version identifies a release. The Next.js build ID identifies the offline cache for a deployment. Keep the service worker URL stable and serve it with revalidation. Deploy the complete build together, including the generated `sw.js`. The source for both editions is [offline-worker.js](../offline-worker.js).
+
+Set `BOOKWORM_UPDATE_CHECKS=off` **at build time** to remove manual and scheduled GitHub API checks from either edition. The official Pages workflow sets this automatically for the upstream site. Readers can still follow the release history link. This setting does not affect same-origin service worker updates.
+
+For a stable release, update the version with `npm version X.Y.Z --no-git-tag-version`, update the localized summary in `Releases.tsx` and the dictionaries, and add `docs/releases/vX.Y.Z.md`. Commit the changes and push the corresponding tag on the reviewed commit. The [release workflow](../.github/workflows/release.yml) validates the version and notes, checks both builds, runs Chrome offline tests and creates a draft with three static ZIPs for the domain root. The no-checks edition disables GitHub API checks even for a browser with a saved opt-in. All three archives pass through `node tests/release-privacy.mjs archive.zip` (add `--disabled` for no-checks or `--private` for Private) to inspect packaged files, cached URLs and startup requests in Chrome. Review the notes, Firebase settings and archives before publishing the draft as the latest stable release. Tag pushes do not deploy Pages.
+
+For manual deployment from the ZIP, extract into an empty staging directory and publish its contents at the HTTPS domain root. Keep the same browser origin and path when updating. For a subdirectory use the source build below. Never put the static ZIP over a Next.js server installation.
+
 ### GitHub Pages
 
 `npm run build:pages` exports the static app to `site/out/`. The [site configuration](../site/next.config.mjs) defaults to `/bookworm`. Set `BOOKWORM_BASE_PATH` to an empty string at build time for a site served at the domain root.
 
 In a fork, choose **Settings → Pages → GitHub Actions**. The [workflow](../.github/workflows/pages.yml) derives the base path from the repository name and checks pull requests targeting `main`. Successful pushes to `main` publish the site. Maintainers can also trigger the workflow manually on `main`.
 
-**Configure your own Firebase project before offering sync on a fork.** The static build includes the repository's web configuration. The Pages workflow publishes the web app only. Firestore rules and indexes require a separate deployment.
+**Configure your own Firebase project before offering sync on a fork.** Static exports default to local storage. Only the upstream Pages workflow loads the repository’s public web configuration. The Pages workflow publishes the web app only. Firestore rules and indexes require a separate deployment.
 
 ### Hosting your own sync service
 
-1. Register a Firebase web app and create a Firestore database. Replace [firebase-config.json](../src/lib/client/firebase-config.json) with your public web configuration. Keep service account credentials out of the client and repository.
+1. Register a Firebase web app and create a Firestore database. Set `BOOKWORM_FIREBASE_CONFIG` at build time to your public web configuration as a JSON string with `projectId`, `apiKey` and `appId`. Keep service account credentials out of the client and repository.
 2. Review the [rules](../firestore.rules) and [index exemptions](../firestore.indexes.json). Test them in the emulator, then deploy them to your project with `firebase deploy --only firestore --project YOUR_PROJECT_ID`.
 3. Publish the client after the rules are live. Check that two devices with the same library code and file can share a bookmark. Monitor usage because anyone with access to the app can create a library.
 

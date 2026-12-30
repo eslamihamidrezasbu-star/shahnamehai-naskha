@@ -16,17 +16,18 @@ const bundle = await build({
     window.modules = Promise.all([
       import("./src/lib/client/vault"), import("./src/lib/client/api"),
       import("./src/lib/client/journal"), import("./src/lib/client/migration"), import("./src/lib/client/libraryBackup"),
-      import("./src/lib/client/rotation"), import("./src/lib/client/storage")
+      import("./src/lib/client/rotation"), import("./src/lib/client/storage"), import("./src/lib/client/privacy"), import("./src/lib/client/erase")
     ]);
   ` },
-  define: { "process.env.NEXT_PUBLIC_BOOKWORM_STATIC": '"true"', "process.env.NEXT_PUBLIC_BOOKWORM_PATH": '""' },
+  define: { "process.env.NEXT_PUBLIC_BOOKWORM_FIREBASE": '"null"', "process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE": '"false"', "process.env.NEXT_PUBLIC_BOOKWORM_PROJECT": '"demo-bookworm"', "process.env.NEXT_PUBLIC_BOOKWORM_STATIC": '"true"', "process.env.NEXT_PUBLIC_BOOKWORM_PATH": '""' },
   bundle: true, write: false, platform: "browser",
 });
 const browser = await chromium.launch({ channel: "chrome" });
-const timeout = setTimeout(() => browser.close(), 30000);
+const timeout = setTimeout(() => browser.close(), 60000);
 try {
   async function client() {
-    const page = await browser.newPage();
+    const page = await (await browser.newContext()).newPage();
+    await page.addInitScript(() => localStorage.setItem("bookworm.sync.permission.site", "demo-bookworm"));
     await page.route("**/*", route => {
       const url = new URL(route.request().url());
       if (url.pathname === "/") return route.fulfill({ contentType: "text/html", body: "<title>Cloud</title>" });
@@ -49,6 +50,32 @@ try {
     }, () => {});
     return book.id;
   });
+  const control = await page.context().newPage();
+  await control.route("**/*", route => route.fulfill({ contentType:"text/html",body:"<title>Pause</title>" }));
+  await control.goto("http://" + host + "/");
+  await control.addScriptTag({ content: bundle.outputFiles[0].text });
+  await page.evaluate(async id => {
+    const [, api] = await window.modules;
+    const remote = await api.service();
+    const original = remote.watch;
+    window.events = [];
+    remote.watch = (...args) => {
+      const off = original(...args);
+      window.events.push("subscribed");
+      return () => { off(); window.events.push("unsubscribed"); };
+    };
+    window.stopWatching = api.watchCloud(id, () => {}, () => {});
+  }, id);
+  await page.waitForFunction(() => window.events.length === 1);
+  await control.evaluate(async () => (await window.modules)[7].pauseSync());
+  await page.waitForFunction(() => window.events.length === 2);
+  assert.deepEqual(await page.evaluate(async () => {
+    window.stopWatching();
+    return [window.events, (await window.modules)[7].authorized()];
+  }), [["subscribed","unsubscribed"],false]);
+  await control.close();
+  await page.evaluate(() => localStorage.setItem("bookworm.sync.permission.site", "demo-bookworm"));
+  console.log("Other tab pause unsubscribed real Firestore listeners");
   await page.context().setOffline(true);
   assert.deepEqual(await page.evaluate(async id => {
     const [vault, copies, { createJournal }] = await window.modules;
@@ -189,4 +216,22 @@ try {
       (await remote.getReading(book.sha256)).progress.lastPage, (await remote.getReading(remoteOnly)).progress.lastPage];
   }, {next, id, remoteOnly}), [true, "private text", ["personal"], "my note", 10, 5]);
   console.log("Rotation kept device profiles, pending edits and reading data for books missing on both devices");
+  const hash = await page.evaluate(async id => (await (await window.modules)[1].getBook(id)).book.sha256, id);
+  await page.context().setOffline(true);
+  const deleted = await other.evaluate(async ({hash,next}) => {
+    const [vault] = await window.modules;
+    const replacement = vault.newCode();
+    await vault.rotateVault(next, replacement, () => {}, async () => {}, {kind:"book",hash,paths:[],save:async()=>{}});
+    return replacement;
+  }, {hash,next});
+  await page.context().setOffline(false);
+  assert.deepEqual(await page.evaluate(async ({hash,deleted}) => {
+    const [,api,journal,,,rotation] = await window.modules;
+    await journal.syncClosedBooks(true);
+    await rotation.connectCloudKey(deleted);
+    api.setCloudCode(deleted);
+    await journal.syncClosedBooks(true);
+    return [(await api.listBooks()).length, (await (await api.service()).getReading(hash)).annotations.length];
+  }, {hash,deleted}), [0,0]);
+  console.log("Offline device reconnected without reviving erased annotations");
 } finally { clearTimeout(timeout); await browser.close(); }

@@ -1,5 +1,6 @@
 "use client";
 
+import { privateEdition } from "@/lib/client/privacy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ChevronRight, FolderOpen, LibraryBig, Link2Off, RefreshCw, Rss } from "lucide-react";
 import { useLanguage } from "@/lib/client/i18n";
@@ -68,7 +69,7 @@ export function useSources() {
 }
 
 type Start = (files: ImportItem[]) => void;
-const zlibRoot = "http://127.0.0.1:8080/";
+const zlibRoot = process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE === "true" ? "" : "http://127.0.0.1:8080/";
 function Candidates({ items, start }: { items: ImportItem[]; start: Start }) {
   const { tr } = useLanguage();
   const [query, setQuery] = useState("");
@@ -133,9 +134,9 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
   const [zlib, setZlib] = useState(false);
   const [search, setSearch] = useState("");
   useEffect(() => {
-    if (isStatic) return;
+    if (process.env.NEXT_PUBLIC_BOOKWORM_STATIC === "true" || isStatic) return;
     const controller = new AbortController();
-    void fetch("/api/zlibrary", { signal: controller.signal, cache: "no-store" })
+    void fetch("/api/zlibrary", { mode: "same-origin", redirect: "error", signal: controller.signal, cache: "no-store" })
       .then(res => res.ok && res.json()).then(data => setAvailable(data?.enabled === true))
       .catch(() => {});
     return () => controller.abort();
@@ -164,7 +165,10 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
   function open(url: string, history: string[], save = false) {
     void run(async () => {
       const controller = pending.current = new AbortController();
+      if (privateEdition) return;
       const href = catalogUrl(url, save && calibre);
+      if (!zlib && history.length && new URL(history.at(-1)!).origin !== new URL(href).origin &&
+          !confirm(tr("Разрешить загрузку с другого сайта {0}? Он увидит ваш IP и адрес приложения.", new URL(href).origin))) return;
       const saved = sources.links.find(s => s.kind === "opds" && s.url === href);
       if (!history.length) {
         if (!save && !zlib) setAddress(href);
@@ -175,7 +179,7 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
       const { id, access } = session.current;
       const page = await readCatalog(href, controller.signal, id, access);
       if (controller.signal.aborted) return;
-      if (save && !saved) {
+      if (save && !saved && (!new URL(href).search || confirm(tr("Сохранить адрес каталога с параметрами на устройстве? Они могут содержать секретный токен. При отказе каталог откроется однократно.")))) {
         await saveSource({ kind: "opds", id, name: page.title, url: href });
         await sources.refresh();
       }
@@ -273,7 +277,7 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
           <LibraryBig size={18} className="text-[#ebd4a1]" />
           <strong className="flex-1">Z-Library</strong><ChevronRight size={16} />
         </button>}
-        {sources.links.map(source => {
+        {sources.links.filter(s => !privateEdition || s.kind !== "opds").map(source => {
           const state = sources.results[source.id];
           const Icon = source.kind === "opds" ? Rss : source.kind === "calibre" ? LibraryBig : FolderOpen;
           return <div key={source.id} className="flex items-center gap-2 border-b border-white/10">
@@ -286,7 +290,7 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
             }}>
               <Icon size={18} className="shrink-0 text-[#ebd4a1]" />
               <span className="min-w-0 flex-1"><strong className="block truncate">{source.name}</strong>
-                <span className="block truncate text-xs text-white/65">{source.kind === "opds" ? source.url :
+                <span className="block truncate text-xs text-white/65">{source.kind === "opds" ? new URL(source.url).origin :
                   state?.busy ? tr("Проверяем…") : state?.error || (source.kind === "calibre"
                     ? tr("Новых: {0} · Изменено: {1}", state?.items?.filter(i => !i.update).length ?? 0,
                       state?.items?.filter(i => i.update).length ?? 0)
@@ -310,7 +314,7 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
           {!calibre && calibreHint}
           <p className="text-white/65">{tr("Пока библиотека открыта, проверяем папки каждую минуту. Вы сами выбираете, что добавить.")}</p>
         </> : <p className="text-white/65">{tr("Браузер не поддерживает связывание папок. Для разового импорта перетащите папку на полку.")}</p>}
-        <form className="space-y-3 border-t border-white/10 pt-3" onSubmit={e => { e.preventDefault(); open(address, [], true); }}>
+        {!privateEdition && <form className="space-y-3 border-t border-white/10 pt-3" onSubmit={e => { e.preventDefault(); open(address, [], true); }}>
           <div className="flex gap-4 text-[#ebd4a1]">
             {[false, true].map(value => <label key={String(value)} className="flex cursor-pointer items-center gap-2">
               <input type="radio" className="accent-[#d8bc7a]" checked={calibre === value}
@@ -328,7 +332,7 @@ export default function Sources({ sources, start }: { sources: ReturnType<typeof
           </div>
           <p className="text-xs text-white/65">{tr("Вход необязателен. Bookworm не сохраняет пароль.")}</p>
           <button className="btn-gold w-full">{tr("Подключить")}</button>
-        </form>
+        </form>}
       </>}
     </fieldset>
   </div>;

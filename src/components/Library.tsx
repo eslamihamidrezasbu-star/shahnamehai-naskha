@@ -36,6 +36,10 @@ import Notebook from "./Notebook";
 import { ImportQueue, useImportQueue } from "./ImportQueue";
 import { BackupReminder, useBackupReminder } from "./StorageProtection";
 import { createJournal, withPending } from "@/lib/client/journal";
+import { Privacy } from "./Privacy";
+import { canSync, authorized, savedCode, privateEdition, approval } from "@/lib/client/privacy";
+import { AppUpdate, UpdateIndicator } from "./AppUpdate";
+import { ReleaseIndicator } from "./Releases";
 import { InstallApp, useOnline } from "./OfflineApp";
 import LibraryBackup from "./LibraryBackup";
 import { droppedBooks, type ImportItem } from "@/lib/client/importBooks";
@@ -132,7 +136,7 @@ export default function Library() {
     const sequence = ++request.current;
     try {
       const all = await listBooks();
-      if (!navigator.onLine) {
+      if (!navigator.onLine || (savedCode() && !authorized())) {
         for (const book of all) await withPending({ book, annotations: [] });
       }
       if (sequence !== request.current) return;
@@ -147,21 +151,21 @@ export default function Library() {
 
   useEffect(() => {
     const receiveLink = () => {
-      const link = location.hash.match(isStatic ? /^#sync=([a-f0-9]{64})$/i : /^#sync=([A-Z0-9]{16})$/i);
+      const link = location.hash.match(isStatic ? /^#sync=([a-f0-9]{64})$/i : /^#sync=((?:[A-Z0-9]{16}){1,2})$/i);
       if (link) {
         history.replaceState(null, "", location.pathname);
         const code = isStatic ? link[1].toLowerCase() : normalizeKey(link[1]);
-        if (code && code !== (isStatic ? cloudCode() : libraryKey())) { setSyncInput(code); setPanel("sync"); }
+        if (canSync && code && code !== (isStatic ? cloudCode() : libraryKey())) { setSyncInput(code); setPanel("sync"); }
       }
     };
     window.addEventListener("hashchange", receiveLink);
     const initial = window.setTimeout(() => {
       try { setLamp(localStorage.getItem("bookworm.shelf.lamp") !== "off"); } catch { /* Use default light */ }
       receiveLink();
-      setCloud(!!cloudCode());
+      setCloud(authorized());
       void refresh();
     }, 0);
-    const reload = (e: StorageEvent) => { if (e.key === "bookworm.cloud.v1" || e.key === "folio.key") location.reload(); };
+    const reload = (e: StorageEvent) => { if (e.key === "bookworm.cloud.v1" || e.key === "folio.key" || e.key === approval) location.reload(); };
     window.addEventListener("storage", reload);
     const timer = setInterval(() => {
       if (document.visibilityState === "visible" && (isStatic || navigator.onLine)) void refresh();
@@ -460,8 +464,8 @@ export default function Library() {
           <button className="icon-btn" onClick={() => setPanel("backup")} aria-label={tr("Копия библиотеки")} title={tr("Копия библиотеки")}>
             <HardDriveDownload size={19} />
           </button>
-          <button className="icon-btn" onClick={() => setPanel("info")} aria-label={tr("О приложении")} title={tr("О приложении")}>
-            <Info size={20} />
+          <button className="icon-btn relative" onClick={() => setPanel("info")} aria-label={tr("О приложении")} title={tr("О приложении")}>
+            <Info size={20} /><UpdateIndicator /><ReleaseIndicator />
           </button>
           <button className="icon-btn" data-on={lamp} aria-pressed={lamp} onClick={toggleLamp} aria-label={tr("Лампа")} title={tr(lamp ? "Выключить лампу" : "Включить лампу")}>
             <Lamp size={20} />
@@ -469,17 +473,17 @@ export default function Library() {
           <button className="icon-btn" onClick={() => fileInput.current?.click()} aria-label={tr("Добавить книгу")} title={tr("Добавить книгу")}>
             <Plus size={22} />
           </button>
-          <button className="icon-btn" data-on={cloud} onClick={() => setPanel("sync")} aria-label={tr("Синхронизация")} title={cloud ? tr("Облачная библиотека подключена") : tr("Синхронизация")}>
+          {canSync && <button className="icon-btn" data-on={cloud} onClick={() => setPanel("sync")} aria-label={tr("Синхронизация")} title={cloud ? tr("Облачная библиотека подключена") : tr("Синхронизация")}>
             <MonitorSmartphone size={20} />
-          </button>
+          </button>}
         </div>
       </header>
       <LibraryScans />
 
-      {!online && (cloud || !isStatic) && !inspecting && !opening && !panel && <p role="status" className="backup-reminder glass rounded-2xl px-3 py-2 text-xs text-[#ebd4a1]">
+      {!online && cloud && !inspecting && !opening && !panel && <p role="status" className="backup-reminder glass rounded-2xl px-3 py-2 text-xs text-[#ebd4a1]">
         {tr("Без сети · Правки синхронизируются после подключения")}
       </p>}
-      {(online || (isStatic && !cloud)) && reminder.due && !!books?.length && !panel && !opening && !inspecting && !importing && !queue.notice && query === null &&
+      {(online || !savedCode()) && reminder.due && !!books?.length && !panel && !opening && !inspecting && !importing && !queue.notice && query === null &&
         <BackupReminder open={() => setPanel("backup")} later={reminder.later} />}
 
       <input
@@ -498,7 +502,7 @@ export default function Library() {
       <div ref={host} className={`shelf-stage ${listView && !empty ? "invisible" : ""}`} />
 
       {caseView && <Bookcase key={revision} scene={scene} books={visible} names={names}
-        scope={activeScope} selected={selected} onScope={name => { setScope(name); setSelected(null); }}
+        scope={activeScope} selected={selectedId} onScope={name => { setScope(name); setSelected(null); }}
         onChoose={id => { setSelected(id); setView("book"); }} onMove={setMoveIds} onOrganize={organize} />}
 
       {!caseView && !inspecting && (!listView || empty) && <LampPull lit={lamp} onToggle={toggleLamp} />}
@@ -605,7 +609,7 @@ export default function Library() {
                 {tr("Поставить на полку демо-книгу")}
               </button>
             </div>
-            {cloud ? <p className="shelf-sync"><span>{tr("Облачная библиотека подключена")}</span> · {tr("Добавьте тот же файл для синхронизации пометок.")}</p> :
+            {!canSync ? null : cloud ? <p className="shelf-sync"><span>{tr("Облачная библиотека подключена")}</span> · {tr("Добавьте тот же файл для синхронизации пометок.")}</p> :
             <button className="shelf-sync cursor-pointer underline underline-offset-4" onClick={() => setPanel("sync")}>
               {isStatic ? tr("Синхронизация между устройствами") : tr("У меня уже есть код библиотеки")}
             </button>}
@@ -677,26 +681,29 @@ export default function Library() {
       )}
 
       {panel === "notes" && books && <Notebook books={records ?? []} archived={archived} refresh={refresh} onClose={() => setPanel(null)} />}
-      {panel === "sync" && <SyncDialog input={syncInput} setInput={setSyncInput} onClose={() => {
+      {process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE !== "true" && panel === "sync" && <SyncDialog input={syncInput} setInput={setSyncInput} onClose={() => {
         if (isStatic && cloud !== !!cloudCode()) return location.reload();
         setPanel(null);
         setSyncInput("");
         void refresh();
       }} />}
+      <AppUpdate available={!panel && !importing && !moving && !moveIds && !dragging && !opening && !inspecting && !error && !queue.notice} settings={false} />
       {panel === "info" && (
         <Modal title="Bookworm" onClose={() => setPanel(null)}>
           <ul className="space-y-2 text-sm text-white/70">
             <li>{tr("← → или свайп — выбрать книгу, Enter или клик — открыть.")}</li>
             <li>{tr("Перетащите книги или папку сюда. До 300 МБ на книгу.")}</li>
             <li>{tr("Внутри: тяните страницу за край, выделяйте текст, рисуйте, ставьте закладки и заметки.")}</li>
-            <li>{tr("Значок устройств вверху — синхронизация по коду библиотеки.")}</li>
+            {canSync && <li>{tr("Значок устройств вверху — синхронизация по коду библиотеки.")}</li>}
           </ul>
+          <AppUpdate available={!importing && !moving && !opening} settings />
+          <Privacy books={records ?? []} sync={() => setPanel("sync")} />
           <InstallApp />
         </Modal>
       )}
       {panel === "duplicates" && <Duplicates books={books ?? []} archived={archived} refresh={refresh}
         close={() => setPanel("collections")} />}
-      {panel === "metadata" && current && <Metadata key={current.id} book={current} refresh={refresh}
+      {process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE !== "true" && panel === "metadata" && current && <Metadata key={current.id} book={current} refresh={refresh}
         close={() => setPanel("edit")} />}
       {formatCard && <Formats key={formatCard.id} members={groups.members.get(formatCard.id)!}
         selected={groups.selected.get(formatCard.id)!} cards={groups.cards} refresh={refresh} close={() => setPanel(null)} />}
@@ -705,7 +712,7 @@ export default function Library() {
           <button className="btn-ghost mb-2 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => { setSelected(current.id); setPanel("formats"); }}>
             {tr("Форматы книги")}{activeFormat && " · " + activeFormat}{members.length > 1 && " +" + (members.length - 1)}
           </button>
-          <button className="btn-ghost mb-3 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => setPanel("metadata")}>{tr("Заполнить метаданные")}</button>
+          {!privateEdition && <button className="btn-ghost mb-3 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => setPanel("metadata")}>{tr("Заполнить метаданные")}</button>}
           <form onChange={() => setDirtyEdit(true)} action={saveEdit} className="space-y-3">
             <input name="title" className="field" defaultValue={current.title} placeholder={tr("Название")} required maxLength={240} />
             <input name="author" className="field" defaultValue={current.author} placeholder={tr("Автор")} maxLength={120} />
@@ -729,7 +736,7 @@ export default function Library() {
       {panel === "delete" && current && members.length === 1 && (
         <Modal title={tr("Убрать с полки?")} onClose={() => setPanel(null)}>
           <p className="mb-5 text-sm text-white/65">
-            {cloud || !isStatic ? tr("Удалить «{0}» с этого устройства? Синхронизированные пометки и прогресс сохранятся. Чтобы вернуть их, добавьте тот же файл.", current.title) : tr("«{0}» будет удалена вместе с закладками и заметками {1}.", current.title, tr("в этом браузере"))}
+            {savedCode() ? tr("Удалить «{0}» с этого устройства? Синхронизированные пометки и прогресс сохранятся. Чтобы вернуть их, добавьте тот же файл.", current.title) : tr("«{0}» будет удалена вместе с закладками и заметками {1}.", current.title, tr("в этом браузере"))}
           </p>
           <div className="flex justify-end gap-2">
             <button className="btn-ghost" onClick={() => setPanel(null)}>

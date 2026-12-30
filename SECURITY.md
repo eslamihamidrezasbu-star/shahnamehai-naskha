@@ -1,21 +1,15 @@
-# Security Policy
+# Security at Bookworm
 
-## Supported Versions
+## Report privately
 
-Use this section to tell people about which versions of your project are
-currently being supported with security updates.
+Use **Security → Report a vulnerability** on the upstream GitHub repository if available. Otherwise ask the maintainer for a private reporting channel without posting details. For access, deletion or retention issues on a self-hosted installation, contact its operator privately.
 
-| Version | Supported          |
-| ------- | ------------------ |
-| 5.1.x   | :white_check_mark: |
-| 5.0.x   | :x:                |
-| 4.0.x   | :white_check_mark: |
-| < 4.0   | :x:                |
+Include the affected version, deployment type, browser, reproduction steps using synthetic data, and expected and actual results. Redact sync codes, links, request headers, file hashes, project identifiers, books, notes and backups. Never test against another person's library or the production Firebase project.
 
-## Reporting a Vulnerability
+## Deployment checklist
 
-Use this section to tell people how to report a vulnerability.
-
-Tell them where to go, how often they can expect to get an update on a
-reported vulnerability, what to expect if the vulnerability is accepted or
-declined, etc.
+- Use HTTPS and a dedicated origin. Serve only reviewed builds. Verify the service worker response headers described in [PRIVACY.md](PRIVACY.md).
+- Keep credentials, request and response bodies, query parameters, reader URLs and sync paths out of proxy, error and analytics logs. Restrict database and backup access. Document retention, including how to handle older vaults.
+- For Firestore, test rules in an emulator. Before serving a configured client, verify the actual project, deployed rules, IAM grants, service accounts, region, backups and cost alerts. A secret vault address grants capabilities. Rules do not authenticate a person's identity. Never bundle service account keys.
+- For Next.js, update the server and client together. The server sees readable sync data. Keep private catalog bridges on loopback and use a protected database.
+- If a library code leaks, change it from a trusted device. Existing offline copies and identifiers can persist. If the host is compromised, secure the deployment before entering replacement credentials.

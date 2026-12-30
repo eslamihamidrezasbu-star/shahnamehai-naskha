@@ -23,12 +23,12 @@ export function navigate(router: { push(path: string): void }, path: string) {
 }
 export { normalizeKey, libraryKey, setLibraryKey, formatKey } from "./remote";
 
-const storageKey = "bookworm.cloud.v1";
-export const setCloudCode = (code: string) => localStorage.setItem(storageKey, code);
-export const cloudCode = () => isStatic && typeof window !== "undefined" ? localStorage.getItem(storageKey) : null;
+import { approval, credential, pauseKey, loadVault, authorized, savedCode, remember, disconnect } from "./privacy";
+export const setCloudCode = (code: string) => remember(code);
+export const cloudCode = () => isStatic && typeof window !== "undefined" ? savedCode() || null : null;
 export function switchLibrary(code?: string) {
   if (code) setCloudCode(code);
-  else localStorage.removeItem(storageKey);
+  else return disconnect();
   window.location.replace(basePath + "/");
 }
 
@@ -36,8 +36,9 @@ type Device = Awaited<ReturnType<typeof openDevice>>;
 
 export async function service() {
   if (!navigator.onLine) throw new Error(tr("Для этого действия нужен интернет."));
+  if (!authorized()) throw Error("Sync disabled");
   const code = cloudCode();
-  if (code) return (await import("./vault")).currentVault(code);
+  if (code) return (await loadVault()).currentVault(code);
   if (!isStatic) return server;
   throw new Error("No sync library");
 }
@@ -59,14 +60,35 @@ async function syncTarget(device: Device, book: BookMeta) {
 
 export function watchCloud(id: string | null, refresh: () => void, error: () => void) {
   const code = cloudCode();
-  if (!code || !id || !remoteLibrary()) return;
+  if (!authorized() || !code || !id || !remoteLibrary()) return;
   let stopped = false;
   let stop: (() => void) | undefined;
+  const allowed = () => !stopped && authorized() && cloudCode() === code;
+  function cancel() {
+    if (stopped) return;
+    stopped = true;
+    window.removeEventListener("storage", changed);
+    window.removeEventListener("bookworm:pause", cancel);
+    window.removeEventListener("pageshow", verify);
+    document.removeEventListener("visibilitychange", verify);
+    stop?.();
+  }
+  function verify() { if (!allowed()) cancel(); }
+  function changed(e: StorageEvent) {
+    if (e.key === null || e.key === pauseKey || e.key === credential || e.key === approval) cancel();
+  }
+  window.addEventListener("storage", changed);
+  window.addEventListener("bookworm:pause", cancel);
+  window.addEventListener("pageshow", verify);
+  document.addEventListener("visibilitychange", verify);
   void openDevice().then(device => device.get(id)).then(async ({ book }) => {
-    const v = await (await import("./vault")).currentVault(code);
-    if (!stopped && isHash(book.sha256)) stop = v.watch(book.sha256, refresh, error);
-  }).catch(error);
-  return () => { stopped = true; stop?.(); };
+    if (!allowed() || !isHash(book.sha256)) return;
+    const cloud = await loadVault();
+    if (!allowed()) return;
+    const v = await cloud.currentVault(code);
+    if (allowed()) stop = v.watch(book.sha256, () => { if (allowed()) refresh(); }, error);
+  }).catch(() => { if (allowed()) error(); });
+  return cancel;
 }
 
 export const openScanCache = async (id: string, hash: string) =>
@@ -135,7 +157,7 @@ export async function getBook(id: string): Promise<Snapshot> {
   if (!remoteLibrary()) return local.getBook(id);
   const device = await openDevice();
   const data = await device.get(id);
-  if (!navigator.onLine) return data;
+  if (!navigator.onLine || !authorized()) return data;
   try {
     const { remote, sha256 } = await syncTarget(device, data.book);
     let { progress, annotations } = await remote.getReading(sha256);

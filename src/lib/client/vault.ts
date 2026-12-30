@@ -1,9 +1,10 @@
+import { bookId } from "../bookId";
 import { initializeApp, getApps } from "firebase/app";
 import {
   Bytes, collection, doc, getDocFromServer as getDoc, getDocsFromServer as getDocs, getFirestore, onSnapshot,
   runTransaction, setDoc, writeBatch, serverTimestamp, type DocumentSnapshot, type DocumentReference,
 } from "firebase/firestore";
-import config from "./firebase-config.json";
+const config = JSON.parse(process.env.NEXT_PUBLIC_BOOKWORM_FIREBASE || "null");
 import type { Annotation, BookMeta } from "../types";
 import { resolveWrite, type NoteVersion } from "./conflicts";
 import { isHash, projectProgress, syncMark, type Progress } from "./reading";
@@ -55,13 +56,18 @@ async function open(code: string) {
   async function put(target: DocumentReference, value: unknown) {
     await setDoc(target, await seal(target, value));
   }
+  // Older vaults keep their original keys until an explicit rotation.
+  let namespace = "";
+  const marker = (seed: string) => "Bookworm/" + seed;
   async function verify(create: boolean) {
-    if (create) await put(root, "Bookworm");
+    if (create) await put(root, marker(newCode()));
     const snap = await getDoc(root);
     if (snap.get("revoked")) throw revoked();
-    if (!snap.exists() || await read<string>(snap) !== "Bookworm") throw new Error("Библиотека не найдена. Проверьте код.");
+    const value = snap.exists() ? await read<string>(snap) : "";
+    if (value !== "Bookworm" && !/^Bookworm\/[a-f0-9]{64}$/.test(value)) throw new Error("Библиотека не найдена. Проверьте код.");
+    namespace = value.slice(9);
   }
-  // The document key is the SHA-256. No filename, cover, page count or device identifier.
+  const identify = (hash: string) => bookId(namespace, hash);
   async function ensure(hash: string) {
     const target = ref(hash);
     await runTransaction(db, async tx => {
@@ -152,8 +158,16 @@ async function open(code: string) {
     const stop = [onSnapshot(ref(hash), refresh, error), onSnapshot(marks(hash), refresh, error)];
     return () => { clearTimeout(timer); stop.forEach(unsubscribe => unsubscribe()); };
   }
-  return { root, reading, marks, history, seal, read, verify, ensure, getReading, saveProgress, annotationHistory, importVersion, saveAnnotation,
-    legacyBooks, legacyFile, legacyMarks, legacyHistory, removeLegacy, watch };
+  return { root, reading, marks, history, seal, read, verify, identify, marker, seed: () => namespace,
+    ensure: (hash: string) => ensure(identify(hash)),
+    getReading: (hash: string) => getReading(identify(hash)),
+    saveProgress: (hash: string, data: Progress) => saveProgress(identify(hash), data),
+    annotationHistory: (hash: string, aid: string) => annotationHistory(identify(hash), aid),
+    importVersion: (hash: string, key: string, snapshot: NoteVersion) => importVersion(identify(hash), key, snapshot),
+    saveAnnotation: (hash: string, mark: Annotation, bases?: string[], restore?: boolean) =>
+      saveAnnotation(identify(hash), mark, bases, restore),
+    watch: (hash: string, notify: () => void, error: () => void) => watch(identify(hash), notify, error),
+    legacyBooks, legacyFile, legacyMarks, legacyHistory, removeLegacy };
 }
 
 export async function replacesVault(previous: string, next: string) {
@@ -165,32 +179,64 @@ export async function isRetired(code: string) {
   return !!(await getDoc((await open(code)).root)).get("revoked");
 }
 
+export type Erasure = {
+  kind: "all" | "history" | "book";
+  hash?: string;
+  save: (paths: string[]) => Promise<void>;
+  paths: string[];
+};
+
+export async function checkErasure(code: string, kind: Erasure["kind"]) {
+  await getDoc(doc(db, "bookwormFeatures", "eraseV1"));
+  const current = await connectVault(code);
+  if (kind !== "all" && (await current.legacyBooks()).length) throw Error("Transfer old files first");
+}
+
+async function purge(root: DocumentReference, paths: string[]) {
+  for (let i = 0; i < paths.length; i += 200) {
+    const batch = writeBatch(db);
+    for (const path of paths.slice(i, i + 200)) {
+      if (!path.startsWith(root.path + "/")) throw Error("Wrong scope");
+      batch.delete(doc(db, path));
+    }
+    await batch.commit();
+  }
+}
+
 // Freeze the source before enumerating it. The destination is private to this browser
 // until every write is acknowledged. A retry reuses document IDs, including history.
 export async function rotateVault(previous: string, next: string, progress: (done: number, total: number) => void,
-  prepareLegacy: () => Promise<void>) {
+  prepareLegacy: () => Promise<void>, erase?: Erasure) {
+  if (erase) await getDoc(doc(db, "bookwormFeatures", "eraseV1"));
   if (previous === next) throw new Error("Неверный код");
   const from = await open(previous), to = await open(next);
-  const proof = await receipt(next);
+  // An erase receipt must never trigger a device's ordinary profile migration.
+  const proof = erase ? hex(await digest("bookworm/erase/v1/" + erase.kind + "/" + (erase.hash ?? "") + "/" + next)) : await receipt(next);
   const lock = Bytes.fromUint8Array(await digest(proof));
   const prior = await getDoc(from.root);
   if (prior.get("revoked")) {
     if (prior.get("revoked") !== proof) throw revoked();
-    return to.verify(false);
+    if (erase) await purge(from.root, erase.paths);
+    if (erase?.kind !== "all") await to.verify(false);
+    return;
   }
   await from.verify(false);
-  if (!prior.get("lock")?.isEqual(lock) && (await from.legacyBooks()).length) await prepareLegacy();
+  const legacy = await from.legacyBooks();
+  if (legacy.length && erase && erase.kind !== "all") throw Error("Transfer old files first");
+  if (!erase && !prior.get("lock")?.isEqual(lock) && legacy.length) await prepareLegacy();
+  const paths: string[] = [];
 
-  const marker = await to.seal(to.root, "Bookworm");
+  const namespace = from.seed() || hex(await digest("bookworm/upgrade/" + next));
+  const marker = await to.seal(to.root, to.marker(namespace));
   const resume = await runTransaction(db, async tx => {
     const old = await tx.get(from.root);
     if (old.get("revoked")) throw revoked();
     const target = await tx.get(to.root);
     if (target.exists()) {
       if (!old.get("lock")?.isEqual(lock) || target.get("revoked") ||
-          await to.read<string>(target) !== "Bookworm") throw new Error("Код уже используется");
+          await to.read<string>(target) !== to.marker(namespace)) throw new Error("Код уже используется");
     } else {
-      tx.set(to.root, marker);
+      if (erase?.kind !== "all") tx.set(to.root, marker);
     }
     tx.update(from.root, { lock, since: serverTimestamp() });
     return target.exists();
@@ -209,12 +255,26 @@ export async function rotateVault(previous: string, next: string, progress: (don
     batch.set(dest, data);
     if (++count >= 200 || size >= 6 * 1024 * 1024) await flush();
   }
+  if (erase?.kind === "all") {
+    for (const book of legacy) {
+      const parent = doc(from.root, "books", book.id);
+      for (let i = 0; i < book.chunkCount; i++) paths.push(doc(parent, "chunks", String(i)).path);
+      for (const mark of (await getDocs(collection(parent, "marks"))).docs) {
+        for (const item of (await getDocs(collection(mark.ref, "history"))).docs) paths.push(item.ref.path);
+        paths.push(mark.ref.path);
+      }
+      paths.push(parent.path);
+    }
+  }
   const books = await getDocs(from.reading);
   progress(0, books.size);
   let done = 0;
   for (const book of books.docs) {
     const hash = book.id;
-    await copy(book, doc(to.reading, hash));
+    const destHash = from.seed() ? hash : bookId(namespace, hash);
+    const skip = erase?.kind === "all" || (erase?.kind === "book" && from.identify(erase.hash!) === hash);
+    if (erase) paths.push(book.ref.path);
+    if (!skip) await copy(book, doc(to.reading, destHash));
     const marks = await getDocs(from.marks(hash));
     const entries = marks.docs;
     for (let i = 0; i < entries.length; i += 8) {
@@ -222,10 +282,14 @@ export async function rotateVault(previous: string, next: string, progress: (don
       const group = entries.slice(i, i + 8);
       const histories = await Promise.all(group.map(mark => getDocs(from.history(hash, mark.id))));
       for (const [index, mark] of group.entries()) {
-        await copy(mark, doc(to.marks(hash), mark.id));
+        if (!skip) await copy(mark, doc(to.marks(destHash), mark.id));
         const revisions = histories[index];
-        if (revisions.empty) continue;
-        const target = to.history(hash, mark.id);
+        if (erase) {
+          paths.push(mark.ref.path);
+          for (const revision of revisions.docs) paths.push(revision.ref.path);
+        }
+        if (skip || erase?.kind === "history" || revisions.empty) continue;
+        const target = to.history(destHash, mark.id);
         const existing = resume ? new Set((await getDocs(target)).docs.map(s => s.id)) : null;
         for (const revision of revisions.docs) {
           if (!existing?.has(revision.id)) await copy(revision, doc(target, revision.id));
@@ -235,13 +299,15 @@ export async function rotateVault(previous: string, next: string, progress: (don
     await flush();
     progress(++done, books.size);
   }
-  await to.verify(false);
+  if (erase?.kind !== "all") await to.verify(false);
+  if (erase) await erase.save(paths);
   await runTransaction(db, async tx => {
     const old = await tx.get(from.root);
     if (old.get("revoked") === proof) return;
     if (!old.get("lock")?.isEqual(lock)) throw revoked();
     tx.set(from.root, { revoked: proof });
   });
+  if (erase) await purge(from.root, paths);
 }
 
 export async function connectVault(code: string, create = false) {
@@ -251,6 +317,6 @@ export async function connectVault(code: string, create = false) {
 }
 let active: { code: string; vault: ReturnType<typeof open> } | undefined;
 export function currentVault(code: string) {
-  if (active?.code !== code) active = { code, vault: open(code) };
+  if (active?.code !== code) active = { code, vault: connectVault(code).catch(error => { if (active?.code === code) active = undefined; throw error; }) };
   return active.vault;
 }

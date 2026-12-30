@@ -4,6 +4,7 @@ import { Outbox, overlay, type Edit } from "./outbox";
 import { libraryScope, owner as identity, remoteLibrary, storageId } from "./storage";
 import { deviceSeed } from "./profile";
 
+import { authorized } from "./privacy";
 const connect = () => openDB("bookworm-pending", 1, { upgrade(db) { db.createObjectStore("edits"); } });
 let connection: ReturnType<typeof connect> | undefined;
 const pending = () => connection ??= connect();
@@ -24,6 +25,7 @@ export async function createJournal(id: string, status: (failed: boolean, unsafe
   const versions = new Map<string, string>();
   const address = (name: string) => [prefix, name];
   const journal = {
+    durable,
     async put(edit: Edit) {
       if (!durable) return;
       const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -102,7 +104,7 @@ export async function withPending(data: Awaited<ReturnType<typeof readSnapshot>>
 // Replay journals for closed books, including after a cold start on the shelf.
 let syncing = false;
 export async function syncClosedBooks(refreshCopies = false) {
-  if (syncing || !navigator.onLine || !remoteLibrary() || !crypto.subtle) return;
+  if (!authorized() || syncing || !navigator.onLine || !remoteLibrary() || !crypto.subtle) return;
   syncing = true;
   try {
     const library = await storageId();

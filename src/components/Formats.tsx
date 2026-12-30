@@ -19,7 +19,7 @@ async function loadAlternative(source: FormatSource, choice: Choice) {
   if (saved?.kind === "calibre" && choice.path) {
     if (await saved.handle.requestPermission() === "granted") return folderFile(saved, choice.path);
   }
-  if (saved?.kind === "opds" && source.feed) {
+  if (process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE !== "true" && saved?.kind === "opds" && source.feed) {
     const catalog = await readCatalog(source.feed, AbortSignal.timeout(30000), saved.id);
     const matches = catalog.books.filter(b => source.identifier
       ? b.details?.publication?.identifier === source.identifier

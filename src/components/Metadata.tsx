@@ -61,6 +61,7 @@ export default function Metadata({ book, refresh, close }: {
   return <Modal title={tr("Заполнить метаданные")} onClose={() => { if (!saving) close(); }}>
     <fieldset disabled={busy || saving} className="min-w-0 space-y-3 text-sm">
       <p className="text-white/70">{tr("Поиск отправит запрос в Open Library. Выберите издание и проверьте поля.")}</p>
+      <p className="break-words text-xs">{tr("Open Library получит запрос «{0}», ваш IP и адрес сайта.", query.trim())}</p>
       <form className="flex gap-2" onSubmit={e => { e.preventDefault(); void load(); }}>
         <input className="field min-w-0" aria-label={tr("Поиск")} value={query} maxLength={320}
           onChange={e => setQuery(e.target.value)} />

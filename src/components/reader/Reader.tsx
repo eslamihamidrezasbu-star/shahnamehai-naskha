@@ -18,10 +18,12 @@ import {
   Settings,
   Undo2,
 } from "lucide-react";
+import { approval } from "@/lib/client/privacy";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { basePath, cloudCode, watchCloud, getBook as readSnapshot, navigate, patchBook } from "@/lib/client/api";
 import { versionOf } from "@/lib/client/conflicts";
+import { UpdateIndicator } from "../AppUpdate";
 import { useOnline } from "../OfflineApp";
 import { remoteLibrary } from "@/lib/client/storage";
 import { createJournal } from "@/lib/client/journal";
@@ -311,7 +313,7 @@ export default function Reader({ id }: { id: string }) {
     void poll();
     const stop = watchCloud(id, poll, () => setToast(tr("Синхронизация прервана. Проверьте подключение.")));
     const interval = stop ? undefined : setInterval(poll, 5000);
-    const changed = (e: StorageEvent) => { if (e.key === "bookworm.cloud.v1" || e.key === "folio.key") location.reload(); };
+    const changed = (e: StorageEvent) => { if (e.key === "bookworm.cloud.v1" || e.key === "folio.key" || (e.key === approval && e.newValue)) location.reload(); };
     window.addEventListener("storage", changed);
     document.addEventListener("visibilitychange", poll);
     window.addEventListener("focus", poll);
@@ -668,8 +670,8 @@ export default function Reader({ id }: { id: string }) {
           )}
           <div inert={!ui} className={`absolute left-3 top-3 z-20 ${chrome}`}>
             <div className="glass flex rounded-full p-0.5 [&>.icon-btn]:max-w-[calc(10vw-4px)]">
-              <button className="icon-btn" onClick={leave} aria-label={tr("В библиотеку")} title={tr("В библиотеку")}>
-                <ChevronLeft size={22} />
+              <button className="icon-btn relative" onClick={leave} aria-label={tr("В библиотеку")} title={tr("В библиотеку")}>
+                <ChevronLeft size={22} /><UpdateIndicator />
               </button>
               <button className="icon-btn" onClick={() => setSide((v) => (v ? null : "toc"))} aria-label={tr("Оглавление и заметки")} title={tr("Оглавление, закладки, заметки")}>
                 <List size={20} />

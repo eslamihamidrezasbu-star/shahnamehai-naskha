@@ -6,6 +6,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
 permissions:
   contents: read
 
@@ -24,8 +27,12 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run typecheck
+      - name: Configure sync only for the upstream site
+        if: github.repository == 'resarytrew/bookworm'
+        run: echo "BOOKWORM_FIREBASE_CONFIG=$(jq -c . src/lib/client/firebase-config.json)" >> "$GITHUB_ENV"
       - run: npm run build:pages
         env:
+          BOOKWORM_UPDATE_CHECKS: ${{ github.repository == 'resarytrew/bookworm' && 'off' || 'on' }}
           BOOKWORM_BASE_PATH: /${{ github.event.repository.name }}
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

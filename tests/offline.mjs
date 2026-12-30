@@ -13,7 +13,7 @@ const types = {
   ".png": "image/png", ".webmanifest": "application/manifest+json", ".pdf": "application/pdf",
 };
 // Chrome disables PWA installation in incognito contexts. Use a temporary profile.
-const context = await chromium.launchPersistentContext("", { channel: "chrome", args: ["--enable-unsafe-swiftshader"],
+const context = await chromium.launchPersistentContext("", { channel: "chrome", args: ["--enable-unsafe-swiftshader", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1"],
   viewport: process.env.BOOKWORM_TOUCH ? { width: 412, height: 860 } : { width: 940, height: 680 },
   hasTouch: !!process.env.BOOKWORM_TOUCH, reducedMotion: "reduce" });
 const errors = [];
@@ -50,17 +50,108 @@ async function receiveSyncLink(page, field, code) {
   assert.equal(await field.inputValue(), code);
 }
 
-function staticProfile() {
+function staticProfile(build = () => "", api = "") {
   return profile(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     const path = resolve("site/out", "." + decodeURIComponent(url.pathname.slice("/bookworm".length)) +
       (url.pathname.endsWith("/") ? "index.html" : ""));
     if (path.startsWith(resolve("site/out") + sep)) {
-      const data = await readFile(path).catch(() => null);
+      let data = await readFile(path).catch(() => null);
+      if (api && path.endsWith(".js") && data?.includes("https://api.github.com")) {
+        data = data.toString().replaceAll("https://api.github.com", api);
+      }
+      if (data && path.endsWith("sw.js") && build()) {
+        data = data.toString().replace(/const version = ".*?";/, 'const version = "' + build() + '";');
+        if (build() === "broken") data = data.replace('const assets = [', 'const assets = ["missing.js",');
+      }
       if (data) return res.writeHead(200, { "Content-Type": types[extname(path)] ?? "application/octet-stream" }).end(data);
     }
     res.writeHead(404).end();
   }, "/bookworm/");
+}
+
+async function updateTest() {
+  let build = "";
+  // Use a second loopback origin so we can inspect actual browser headers, even
+  // for sandboxed frames whose requests can bypass Playwright route interception.
+  let requests = 0;
+  const api = createServer((req, res) => {
+    requests++;
+    assert.equal(req.method, "GET");
+    assert.equal(req.url, "/repos/resarytrew/bookworm/releases/latest");
+    assert.equal(req.headers.origin, "null");
+    for (const header of ["referer", "cookie", "authorization"]) assert.equal(req.headers[header], undefined);
+    const headers = { "Access-Control-Allow-Origin": "*", "Content-Type": "application/json" };
+    if (requests === 3) return res.writeHead(302, { ...headers, Location: "/forbidden" }).end();
+    if (requests === 4) return res.writeHead(404, headers).end();
+    res.writeHead(200, headers).end(JSON.stringify({
+      tag_name: requests === 1 ? "v99.0.0" : "v99.0.1", prerelease: requests === 5,
+      html_url: "https://example.invalid/ignored",
+    }));
+  });
+  await new Promise(resolve => api.listen(0, "127.0.0.1", resolve));
+  const origin = "http://127.0.0.1:" + api.address().port;
+  await context.addCookies([{ url: origin, name: "test", value: "private" }]);
+  const { page, button, offline, close } = await staticProfile(() => build, origin);
+  await button("About Bookworm").click();
+  assert.equal(await button("Update now").count(), 0);
+  assert.equal(requests, 0);
+  await button("Check for updates").click();
+  await page.getByText("Version v99.0.0 is available").waitFor();
+  await button("Skip this version").click();
+  await page.getByRole("checkbox", { name: "Check automatically" }).check();
+  await page.reload();
+  await button("About Bookworm").click();
+  assert.ok(await page.getByRole("checkbox", { name: "Check automatically" }).isChecked());
+  assert.equal(requests, 1);
+  assert.equal(await button("Skip this version").count(), 0);
+  await page.evaluate(() => {
+    const key = "bookworm.releases.v2:/bookworm";
+    const state = JSON.parse(localStorage.getItem(key));
+    localStorage.setItem(key, JSON.stringify({ ...state, attempted: Date.now() - 86400001 }));
+    window.dispatchEvent(new Event("online"));
+  });
+  await page.getByText("Version v99.0.1 is available").waitFor();
+  assert.equal(requests, 2);
+  await page.getByRole("checkbox", { name: "Check automatically" }).uncheck();
+  for (const expected of [3, 4, 5]) {
+    await button("Check for updates").click();
+    await page.getByText("Could not check for updates.").waitFor();
+    assert.equal(requests, expected);
+  }
+  await page.keyboard.press("Escape");
+  build = "broken";
+  await page.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    const failed = new Promise(resolve => reg.addEventListener("updatefound", () => {
+      const worker = reg.installing;
+      worker.onstatechange = () => { if (worker.state === "redundant") resolve(); };
+    }, { once: true }));
+    await reg.update();
+    await failed;
+  });
+  assert.equal(await button("Update now").count(), 0);
+  assert.equal(await page.evaluate(async () => (await caches.keys()).some(key => key.endsWith(":broken"))), false);
+  build = "second";
+  await page.evaluate(async () => (await navigator.serviceWorker.ready).update().then(() => true));
+  await button("Later").click();
+  await page.reload();
+  await button("Update now").waitFor();
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await button("Update now").click();
+  await page.getByText("Close other Bookworm windows and try again.").waitFor();
+  await other.close();
+  await offline(true);
+  await Promise.all([page.waitForEvent("load"), button("Update now").click()]);
+  await button("About Bookworm").click();
+  await page.getByText("Bookworm is ready for offline use").waitFor();
+  assert.equal(await button("Update now").count(), 0);
+  assert.ok(await page.evaluate(async () => (await caches.keys()).some(key => key.endsWith(":second"))));
+  await close();
+  assert.equal(requests, 5);
+  api.close();
+  console.log("Update and release checks passed");
 }
 
 async function localTest() {
@@ -77,6 +168,7 @@ async function localTest() {
   await button("About Bookworm").click();
   await page.getByText("Bookworm is ready for offline use").waitFor();
   await page.keyboard.press("Escape");
+  if (await button("Sync devices").count()) {
   await button("Sync devices").click();
   const field = page.locator("#library-code");
   for (const code of ["a".repeat(64), "b".repeat(64), "b".repeat(64)]) {
@@ -87,6 +179,7 @@ async function localTest() {
   await button("Sync devices").click();
   assert.equal(await field.inputValue(), "");
   await page.keyboard.press("Escape");
+  }
   await button("Add sample book").click();
   await button("Open book").waitFor();
   await button("Remind me in a week").click();
@@ -158,7 +251,7 @@ async function remoteTest() {
   const annotations = [];
   const legacy = { id: crypto.randomUUID(), size: bytes.length, chunkCount: 1, sha256: hash };
   let removed = false;
-  let revoked, replacement;
+  let revoked, replacement, eraseRequest;
   const { page, button, offline, close } = await profile(async (req, res) => {
     if (!req.url.startsWith("/api/")) return handler(req, res);
     const json = value => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(value));
@@ -167,6 +260,20 @@ async function remoteTest() {
     const body = Buffer.concat(chunks);
     if (req.url === "/api/sync-key") {
       const key = req.headers["x-library-key"];
+      if (req.method === "PATCH") {
+        const request = JSON.parse(body);
+        assert.equal(request.kind, "book");
+        assert.equal(request.id, identifier);
+        if (!eraseRequest) {
+          eraseRequest = request;
+          revoked = key;
+          annotations.length = 0;
+          Object.assign(progress, { lastPage: 1, lastOpenedAt: null });
+          return res.writeHead(504).end();
+        }
+        assert.deepEqual(request, eraseRequest);
+        return json({rotated:true});
+      }
       if (req.method === "POST") {
         const { next } = JSON.parse(body);
         if (!replacement) {
@@ -186,12 +293,18 @@ async function remoteTest() {
       if (req.method === "DELETE") removed = true;
       return json({ annotations: [] });
     }
+    if (revoked && req.headers["x-library-key"] === revoked) return res.writeHead(410).end();
     traffic.push({ path: req.url, method: req.method, body: body.toString() });
     if (req.method === "POST") return json({ok: true});
     if (req.method === "PUT") { annotations.push(JSON.parse(body)); return json({ action: "write" }); }
     if (req.method === "PATCH") Object.assign(progress, JSON.parse(body));
     return json({ progress, annotations });
   });
+  await button("Add sample book").waitFor();
+  assert.equal(await page.evaluate(() => localStorage.getItem("folio.key")), null);
+  assert.equal(traffic.length, 0);
+  await button("Sync devices").click();
+  await button("Enable server sync").click();
   await button("Add sample book").waitFor();
   await page.locator("input[type=file]").first().setInputFiles({name:"private-file.pdf", mimeType:"application/pdf", buffer:bytes});
   await button("Open book").waitFor();
@@ -227,10 +340,13 @@ async function remoteTest() {
   assert.equal(annotations.length, 1);
   assert.equal(annotations[0].type, "bookmark");
   assert.ok(traffic.some(r => r.method === "POST"));
+  const { bookId } = await import("../src/lib/bookId.ts");
+  const identifier = bookId((await page.evaluate(() => localStorage.getItem("folio.key"))).slice(16), hash);
+  assert.notEqual(identifier, hash);
   for (const r of traffic) {
-    assert.ok(["/api/books","/api/books/" + hash,"/api/books/" + hash + "/annotations"].includes(r.path),r.path);
+    assert.ok(["/api/books","/api/books/" + identifier,"/api/books/" + identifier + "/annotations"].includes(r.path),r.path);
     assert.doesNotMatch(r.body, /%PDF|private-file|author|title|shelf|chunkCount|lastDevice|quote|prefix|suffix/);
-    if (r.method === "POST") assert.deepEqual(JSON.parse(r.body), {sha256:hash});
+    if (r.method === "POST") assert.deepEqual(JSON.parse(r.body), {sha256:identifier});
     if (r.method === "PATCH") assert.deepEqual(Object.keys(JSON.parse(r.body)).sort(), ["lastOpenedAt","lastPage"]);
   }
   const original = await page.evaluate(() => localStorage.getItem("folio.key"));
@@ -280,6 +396,26 @@ async function remoteTest() {
   await button("All annotations").click();
   await page.getByRole("dialog").getByText(/Bookmark/).first().waitFor();
   console.log("Code change, lost response, reconnect link, retired link rejection and preserved bookmark passed");
+  await page.keyboard.press("Escape");
+  await button("About Bookworm").click();
+  await page.getByText("Manage data deletion").click();
+  await page.locator("select[aria-label^='Erase book']").selectOption(hash);
+  page.once("dialog", d => d.accept("DELETE"));
+  await button("Erase book annotations and progress here and on server").click();
+  await page.getByText(/Deletion incomplete/).waitFor();
+  assert.ok(eraseRequest);
+  const reopened = await page.context().newPage();
+  const base = new URL(page.url()).origin;
+  await page.close();
+  await reopened.goto(base);
+  await reopened.getByRole("button",{name:"About Bookworm"}).click();
+  reopened.once("dialog", d => d.accept("DELETE"));
+  await reopened.getByRole("button",{name:"Resume interrupted deletion"}).click();
+  await reopened.waitForFunction(code => localStorage.getItem("folio.key") === code, eraseRequest.next);
+  await reopened.getByRole("button",{name:"Open book",exact:true}).waitFor();
+  assert.equal(annotations.length,0);
+  await reopened.close();
+  console.log("SQL erasure recovered after lost response and tab close");
   await close();
   await app.close();
   console.log("Device-only file, hash-only registration, closed-book replay and bookmark passed");
@@ -307,6 +443,7 @@ try {
       finally { await app.close(); }
     } else await largeBooks(staticProfile, process.env.BOOKWORM_LARGE_DIR);
   } else {
+    await updateTest();
     await localTest();
     await remoteTest();
   }

@@ -1,7 +1,7 @@
 // Run with the Firestore emulator and tsx. Refuse any non-local destination.
 import assert from "node:assert/strict";
 import { initializeApp } from "firebase/app";
-import { Bytes, doc, setDoc, connectFirestoreEmulator, getFirestore, terminate } from "firebase/firestore";
+import { Bytes, doc, deleteDoc, setDoc, connectFirestoreEmulator, getFirestore, terminate } from "firebase/firestore";
 
 async function check() {
   const host = process.env.FIRESTORE_EMULATOR_HOST;
@@ -96,6 +96,33 @@ async function check() {
     assert.deepEqual(await rotated.getReading(hash), before);
     assert.deepEqual(await rotated.annotationHistory(hash, original.id), versions);
     assert.equal((await rotated.getReading(other)).annotations[0].deletedAt, createdAt);
+    assert.notEqual(rotated.identify(hash), hash);
+    await assert.rejects(deleteDoc(doc(rotated.reading, rotated.identify(hash))), { code: "permission-denied" });
+    let current = next;
+    for (const kind of ["history", "book", "all"]) {
+      const replacement = newCode();
+      let paths: string[] = [];
+      const erase = { kind, hash, paths, save: async (p: string[]) => { paths = p; } };
+      const offline = await connectVault(current);
+      await assert.rejects(rotateVault(current, replacement, () => {}, legacy, {
+        ...erase, save: async () => { throw Error("tab closed"); },
+      }), /tab closed/);
+      await rotateVault(current, replacement, () => {}, legacy, erase);
+      assert.equal(await replacesVault(current, replacement), false);
+      await assert.rejects(offline.ensure(hash), {code:"permission-denied"});
+      await assert.rejects(offline.saveAnnotation(hash, mark), {code:"permission-denied"});
+      assert.ok(paths.length > 0);
+      await rotateVault(current, replacement, () => {}, legacy, { ...erase, paths });
+      await assert.rejects(connectVault(current));
+      if (kind === "all") { await assert.rejects(connectVault(replacement)); break; }
+      const checked = await connectVault(replacement);
+      assert.deepEqual(await checked.annotationHistory(hash, original.id), []);
+      if (kind === "history") assert.deepEqual(await checked.getReading(hash), before);
+      else assert.deepEqual((await checked.getReading(hash)).annotations, []);
+      assert.equal((await checked.getReading(other)).annotations[0].deletedAt, createdAt);
+      current = replacement;
+    }
+    console.log("Scoped ID, live delete denial, erasure and retry OK");
     console.log("Rotation, interruption, retry, stale clients, tombstones and full history OK");
     console.log("Encrypted history, replay, stale deletion, late draft, guarded restore and restricted file writes OK");
   } finally { await terminate(db); }

@@ -10,7 +10,7 @@ export function ownerFrom(req: Request): string | null {
 }
 
 export function keyDigest(key: unknown): string | null {
-  if (typeof key !== "string" || !/^[A-Z0-9]{16}$/.test(key)) return null;
+  if (typeof key !== "string" || !/^(?:[A-Z0-9]{16}){1,2}$/.test(key)) return null;
   return createHash("sha256").update(key).digest("hex");
 }
 

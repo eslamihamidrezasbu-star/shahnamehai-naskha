@@ -47,6 +47,7 @@ export function catalogUrl(input: string, calibre: boolean) {
 }
 
 async function request(href: string, book: boolean, access?: Access, signal?: AbortSignal) {
+  if (process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE === "true") throw Error("Offline edition");
   const limit = book ? MAX_FILE_SIZE : 8 * 1024 * 1024;
   const timeout = AbortSignal.timeout(book ? 120000 : 30000);
   function networkError(error: unknown): never {
@@ -61,7 +62,7 @@ async function request(href: string, book: boolean, access?: Access, signal?: Ab
   }
   const response = await fetch(access?.zlibrary ? "/api/zlibrary" : href, {
     method: access?.zlibrary ? "POST" : "GET",
-    redirect: access?.zlibrary ? "error" : "follow",
+    redirect: "error",
     credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: access?.zlibrary ? {
@@ -159,6 +160,9 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
   };
   const art = pub.images?.[0] ?? pub.links.find(l => relations(l).some(r =>
     /^https?:\/\/opds-spec\.org\/image(\/thumbnail)?$/.test(r)));
+  function approve(url: string) {
+    if (new URL(url).origin !== new URL(base).origin && !confirm(tr("Разрешить загрузку с другого сайта {0}? Он увидит ваш IP и адрес приложения.", new URL(url).origin))) throw Error(tr("Отмена"));
+  }
   const cover = !access?.zlibrary && art && resolve(art.href, base);
   for (const link of pub.links) {
     if (!relations(link).some(r => /^https?:\/\/opds-spec\.org\/acquisition(\/open-access)?$/.test(r))) continue;
@@ -170,8 +174,9 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
     const name = m.title + "." + ext;
     choices.push({
       name, author: details.author, sourceId, details, size: Number(link.length) || undefined,
-      cover: cover ? async () => (await request(cover, false, access)).blob : undefined,
+      cover: cover ? async () => { approve(cover); return (await request(cover, false, access)).blob; } : undefined,
       load: async () => {
+        approve(url);
         const { blob } = await request(url, true, access);
         return { file: new File([blob], name, { type: blob.type }), details };
       },
@@ -181,7 +186,7 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
   choices.sort((a, b) => rank(a) - rank(b));
   if (choices.length > 1) {
     const formatSource = {
-      sourceId, feed: base, identifier: details.publication?.identifier,
+      sourceId, feed: new URL(base).search ? undefined : base, identifier: details.publication?.identifier,
       title: details.title, author: details.author,
       choices: choices.map(c => ({ format: c.name.split(".").pop()!, size: c.size })),
     };
@@ -191,6 +196,7 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
 }
 
 export async function readCatalog(href: string, signal: AbortSignal, sourceId: string, access?: Access): Promise<Catalog> {
+  if (process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE === "true") throw Error("Offline edition");
   const { blob, url } = await request(href, false, access, signal);
   const raw = (await blob.text()).trim();
   try {

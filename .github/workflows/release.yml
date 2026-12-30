@@ -1,0 +1,83 @@
+name: Prepare Bookworm release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check tag and release notes
+        run: |
+          test "$GITHUB_REF_TYPE" = tag
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          test -s "docs/releases/$GITHUB_REF_NAME.md"
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm run build:pages
+      - run: npm run test:offline
+      - name: Build and test archive without GitHub API checks
+        env:
+          BOOKWORM_BASE_PATH: ""
+          BOOKWORM_UPDATE_CHECKS: "off"
+        run: |
+          npm run build:pages
+          archive="bookworm-$GITHUB_REF_NAME-no-checks-static-root.zip"
+          (cd site/out && zip -Xqr "../../$archive" .)
+          node tests/release-privacy.mjs "$archive" --disabled
+      - name: Build and verify private edition
+        env:
+          BOOKWORM_BASE_PATH: ""
+        run: |
+          npm run build:private
+          archive="bookworm-$GITHUB_REF_NAME-private-static-root.zip"
+          (cd site/out && zip -Xqr "../../$archive" .)
+          node tests/release-privacy.mjs "$archive" --private
+      - name: Build archive for a domain root
+        env:
+          BOOKWORM_BASE_PATH: ""
+        run: |
+          npm run build:pages
+          archive="bookworm-$GITHUB_REF_NAME-static-root.zip"
+          (cd site/out && zip -Xqr "../../$archive" .)
+          node tests/release-privacy.mjs "$archive"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: |
+            bookworm-*.zip
+            docs/releases/*.md
+  draft:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+      - name: Create draft for review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --repo "$GITHUB_REPOSITORY" \
+            --title "Bookworm $GITHUB_REF_NAME" --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            "bookworm-$GITHUB_REF_NAME-private-static-root.zip" "bookworm-$GITHUB_REF_NAME-static-root.zip" "bookworm-$GITHUB_REF_NAME-no-checks-static-root.zip"

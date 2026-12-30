@@ -2,7 +2,7 @@ import { cloudCode, isStatic, libraryKey } from "./api";
 import { fingerprint } from "./backup";
 import { deviceSeed } from "./profile";
 
-export const remoteLibrary = () => (!isStatic || !!cloudCode()) && !!globalThis.crypto?.subtle;
+export const remoteLibrary = () => !!(isStatic ? cloudCode() : libraryKey()) && !!globalThis.crypto?.subtle;
 export const owner = () => remoteLibrary() ? cloudCode() ?? libraryKey() : "browser";
 export const libraryScope = () => (isStatic ? "site/" : "server/") + owner();
 

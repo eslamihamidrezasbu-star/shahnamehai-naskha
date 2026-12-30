@@ -18,6 +18,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <meta name="referrer" content="no-referrer" />
+        <meta httpEquiv="Content-Security-Policy" content={"img-src 'self' data: blob:; object-src 'none'; base-uri 'self'; " +
+          (process.env.NEXT_PUBLIC_BOOKWORM_PRIVATE === "true" ? "connect-src 'self' blob: data:; frame-src 'none';" : "")} />
         <link rel="manifest" href={base + "/manifest.webmanifest"} />
         <link rel="apple-touch-icon" href={base + "/bookworm-192.png"} />
       </head>

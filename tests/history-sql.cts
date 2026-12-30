@@ -1,4 +1,5 @@
 // Isolated SQL API test. Never connect to an external database or open .folio-db.
+import { bookId } from "../src/lib/bookId";
 import assert from "node:assert/strict";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
@@ -6,7 +7,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { GET as read, PATCH, DELETE } from "../src/app/api/books/[id]/route";
 import { GET as legacyList, POST } from "../src/app/api/books/route";
 import { GET, PUT } from "../src/app/api/books/[id]/annotations/route";
-import { GET as checkKey, POST as rotate } from "../src/app/api/sync-key/route";
+import { GET as checkKey, POST as rotate, PATCH as erasePartial, DELETE as erase } from "../src/app/api/sync-key/route";
 import { revise, versionOf } from "../src/lib/client/conflicts";
 import type { Annotation } from "../src/lib/types";
 
@@ -84,6 +85,34 @@ async function check() {
     assert.deepEqual(await (await checkKey(new Request(url,{headers:{...fresh,"x-previous-key":headers["x-library-key"]}}))).json(),{replaces:true});
     assert.equal((await rotate(new Request(url,{method:"POST",headers:fresh,
       body:JSON.stringify({next:headers["x-library-key"]})}))).status,409);
+    const upgraded = "R".repeat(32);
+    assert.equal((await rotate(new Request(url, { method:"POST", headers:fresh, body:JSON.stringify({ next:upgraded }) }))).status, 200);
+    fresh["x-library-key"] = upgraded;
+    assert.equal((await read(new Request(url,{headers:fresh}),ctx)).status,404);
+    const scoped = bookId(upgraded.slice(16), book.id);
+    const upgradedCtx = { params: Promise.resolve({ id: scoped }) };
+    assert.deepEqual(await (await read(new Request(url,{headers:fresh}),upgradedCtx)).json(),state);
+    assert.deepEqual(await (await GET(new Request(endpoint,{headers:fresh}),upgradedCtx)).json(),versions);
+    const purge = (kind: string, id?: string) => erase(new Request(url, {method:"DELETE",headers:fresh,body:JSON.stringify({kind,id})}));
+    assert.equal((await purge("unknown")).status,400);
+    assert.equal((await purge("history")).status,400);
+    const partial = async (kind: string, next: string) => {
+      const stale = { ...fresh };
+      const send = () => erasePartial(new Request(url, {method:"PATCH", headers:stale,
+        body:JSON.stringify({kind, next, id:scoped})}));
+      assert.equal((await send()).status,200);
+      assert.equal((await send()).status,200); // lost reply
+      assert.equal((await POST(new Request(url, {method:"POST",headers:stale,body:JSON.stringify({sha256:scoped})}))).status,410);
+      assert.equal((await PUT(new Request(endpoint,{method:"PUT",headers:stale,body:JSON.stringify(original)}),upgradedCtx)).status,404);
+      fresh["x-library-key"] = next;
+      assert.deepEqual(await (await checkKey(new Request(url,{headers:{...fresh,"x-previous-key":stale["x-library-key"]}}))).json(),{replaces:false});
+    };
+    await partial("history","S".repeat(16)+upgraded.slice(16));
+    assert.deepEqual(await (await GET(new Request(endpoint,{headers:fresh}),upgradedCtx)).json(),[]);
+    await partial("book","T".repeat(16)+upgraded.slice(16));
+    assert.equal((await read(new Request(url,{headers:fresh}),upgradedCtx)).status,404);
+    assert.equal((await purge("all")).status,200);
+    assert.equal((await checkKey(new Request(url,{headers:fresh}))).status,410);
     console.log("SQL API hash-only writes, legacy cleanup, history, isolation and conflicts OK");
   } finally { await client.close(); }
 }

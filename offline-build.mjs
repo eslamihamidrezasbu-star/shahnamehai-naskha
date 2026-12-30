@@ -19,7 +19,13 @@ const assets = [
     .map(p => "_next/static/" + p),
 ];
 const worker = readFileSync("offline-worker.js", "utf8")
+  .replace('"PRIVATE_EDITION"', JSON.stringify(String(pages && process.env.BOOKWORM_PRIVATE === "true")))
   .replace('"BUILD_ID"', JSON.stringify(build))
   .replace('["ASSETS"]', JSON.stringify(assets));
 writeFileSync(join(output, "sw.js"), worker);
+if (pages && process.env.BOOKWORM_PRIVATE === "true") {
+  const base = process.env.BOOKWORM_BASE_PATH ?? "";
+  if (!/^(?:\/[a-zA-Z0-9._-]+)*$/.test(base)) throw Error("Invalid base path");
+  writeFileSync(join(output, "_headers"), base + "/sw.js\n  Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'\n  Referrer-Policy: no-referrer\n");
+}
 console.log("Offline files:", assets.length);

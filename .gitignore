@@ -6,6 +6,7 @@ next-env.d.ts
 .env*
 site/public/
 site/out/
+/build/bookworm-*-static-root.zip
 public/pdfjs/
 public/sw.js
 public/ocr/

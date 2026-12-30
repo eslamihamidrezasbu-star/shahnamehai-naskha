@@ -30,6 +30,7 @@ let connection: ReturnType<typeof connect> | undefined;
 const library = () => connection ??= connect();
 const range = (id: string) => IDBKeyRange.bound([id, ""], [id, "\uffff"]);
 
+export const clearLocalHistory = async () => (await library()).clear("history");
 export const listBooks = async () => (await library()).getAll("books");
 export async function getBook(id: string) {
   const tx = (await library()).transaction(["books", "marks"]);

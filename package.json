@@ -1,11 +1,14 @@
 {
   "name": "bookworm",
+  "version": "1.1.0",
   "license": "MIT",
   "private": true,
   "scripts": {
     "postinstall": "node pdf-assets.mjs",
+    "build:private": "node site/private.mjs",
     "build:pages": "node site/assets.mjs && next build site && node offline-build.mjs --pages",
-    "test": "node --test tests/annotation.test.mjs tests/language.test.mjs tests/reader.test.mjs",
+    "test": "node --test tests/annotation.test.mjs tests/language.test.mjs tests/reader.test.mjs tests/updates.test.mjs",
+    "test:offline": "node tests/offline.mjs",
     "dev": "next dev",
     "build": "next build && node offline-build.mjs",
     "start": "next start",

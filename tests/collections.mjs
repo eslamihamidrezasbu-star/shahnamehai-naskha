@@ -5,6 +5,7 @@ import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ channel: "chrome", args: ["--enable-unsafe-swiftshader"] });
 const page = await browser.newPage({ viewport: { width: 1100, height: 750 }, reducedMotion: "reduce" });
+page.on("dialog", dialog => dialog.accept());
 const base = "https://localhost/bookworm/";
 const mime = { js: "text/javascript", mjs: "text/javascript", css: "text/css", html: "text/html",
   txt: "text/x-component", wasm: "application/wasm", woff2: "font/woff2", png: "image/png", webp: "image/webp" };
@@ -67,9 +68,11 @@ await page.addInitScript(() => {
 try {
   await page.goto(base);
   await button("Add sample book").waitFor();
-  await click("Sync devices");
-  await page.getByText(/Collections, series, genres and tags stay on this device/).waitFor();
-  await page.keyboard.press("Escape");
+  if (await button("Sync devices").count()) {
+    await click("Sync devices");
+    await page.getByText(/Collections, series, genres and tags stay on this device/).waitFor();
+    await page.keyboard.press("Escape");
+  }
   await click("Sources");
   const readOnly = page.getByText("Bookworm imports from Calibre but does not write back.");
   await readOnly.waitFor();
@@ -243,7 +246,7 @@ try {
   await click("Connect");
   await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Cannot read this OPDS catalog." }).waitFor();
   assert.equal(await button("Disconnect source").count(), 2);
-  page.once("dialog", dialog => dialog.accept());
+
   await page.getByRole("button", { name: /My Calibre/ }).locator("..").getByRole("button", { name: "Disconnect source" }).click();
   await page.getByText("My Calibre").waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
