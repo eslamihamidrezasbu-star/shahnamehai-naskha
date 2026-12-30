@@ -1,6 +1,6 @@
 "use client";
 
-import { translate, useLanguage } from "@/lib/client/i18n";
+import { useLanguage } from "@/lib/client/i18n";
 import {
   Bookmark,
   BookOpenText,
@@ -20,14 +20,14 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { basePath, cloudCode, watchCloud, getBook as readSnapshot, downloadBook as readFile, navigate, patchBook } from "@/lib/client/api";
+import { basePath, cloudCode, watchCloud, getBook as readSnapshot, navigate, patchBook } from "@/lib/client/api";
 import { versionOf } from "@/lib/client/conflicts";
 import { useOnline } from "../OfflineApp";
 import { remoteLibrary } from "@/lib/client/storage";
 import { createJournal } from "@/lib/client/journal";
 import { overlay, type Outbox } from "@/lib/client/outbox";
 import { releaseReader, restoreScanNavigation, takeScan } from "@/lib/client/backgroundScans";
-import { bookHash } from "@/lib/client/bookSource";
+import { openFromShelf, showCover } from "@/lib/client/bookOpening";
 import { downloadBackup, restore } from "@/lib/client/backup";
 import { ensureFonts } from "@/lib/client/fonts";
 import { markQuote } from "@/lib/client/markLabels";
@@ -68,7 +68,7 @@ export default function Reader({ id }: { id: string }) {
   const [book, setBook] = useState<BookMeta | null>(null);
   const [store, setStore] = useState<PageStore | null>(null);
   const [outline, setOutline] = useState<OutlineItem[]>([]);
-  const [load, setLoad] = useState(0);
+  const coverHost = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [page, setPage] = useState(1);
@@ -143,14 +143,22 @@ export default function Reader({ id }: { id: string }) {
     commitRef.current = commit;
   }, [settings, createMark, commit]);
 
+  useLayoutEffect(() => {
+    if (coverHost.current) showCover(id, coverHost.current);
+  }, [id]);
+
   /* ---------- загрузка книги и запуск сцены ---------- */
   useEffect(() => {
     let dead = false;
     let pages: PageStore | null = null;
     let engine: BookScene | null = null;
     (async () => {
-      const [data, { queue, edits }] = await Promise.all([
-        readSnapshot(id), createJournal(id, (failed, unsafe) => { setFailed(failed); setUnsafe(unsafe); }, stamp => { seen.current = stamp; }),
+      // Let a cancelled mount leave the prepared file for the live reader.
+      await Promise.resolve();
+      if (dead) return;
+      const [{ data, input, hash, PageStore, BookScene }, { queue, edits }] = await Promise.all([
+        openFromShelf(id), createJournal(id, (failed, unsafe) => { setFailed(failed); setUnsafe(unsafe); }, stamp => { seen.current = stamp; }),
+        ensureFonts(), loadLinen(), restoreScanNavigation(),
       ]);
       if (dead) return;
       outbox.current = queue;
@@ -165,19 +173,7 @@ export default function Reader({ id }: { id: string }) {
       setHeld(Number.isInteger(savedPin) && savedPin > 0 && savedPin <= data.book.pageCount ? savedPin : null);
       setBook(data.book);
       seen.current = `${data.book.lastPage}|${data.book.lastDevice}`;
-      const [input, { PageStore }, { BookScene }] = await Promise.all([
-        readFile(data.book, (p) => !dead && setLoad(p * 0.9)),
-        import("@/lib/client/pageStore"),
-        import("@/lib/three/BookScene"),
-        ensureFonts(),
-        loadLinen(),
-        restoreScanNavigation(),
-      ]);
-      if (dead) return;
-      digest.current = crypto.subtle ? await bookHash(input) : "";
-      if (dead) return;
-      if (data.book.sha256 && digest.current && data.book.sha256 !== digest.current)
-        throw new Error(translate("Файл книги повреждён."));
+      digest.current = hash;
       pages = takeScan(id, digest.current) ?? null;
       if (!pages) {
         const doc = await openBook(input);
@@ -233,7 +229,6 @@ export default function Reader({ id }: { id: string }) {
         history.replaceState(history.state, "", location.pathname + location.search);
       } else setPage(data.book.lastPage);
       setStore(pages);
-      setLoad(1);
       void bookOutline(doc).then((o) => !dead && setOutline(o));
       if (!remoteLibrary() || !data.book.lastOpenedAt)
         void patchBook(id, { lastOpenedAt: new Date().toISOString(), lastDevice: "opened" }).catch(() => {});
@@ -637,22 +632,20 @@ export default function Reader({ id }: { id: string }) {
       <div ref={host} className="absolute inset-0" />
 
       {!store && (
-        <div className="reader-loading absolute inset-0 flex flex-col items-center justify-center px-8 text-center"
+        <div className="library-room absolute inset-0 isolate" data-lit="true"
           style={{ "--room-image": 'url("' + basePath + '/cabinet.webp")' } as React.CSSProperties}>
+          <div aria-hidden="true" className="cabinet-light" />
           {error ? (
-            <>
+            <div className="glass absolute left-1/2 top-1/2 w-max max-w-[90%] -translate-1/2 rounded-2xl p-6 text-center">
               <p className="max-w-md text-red-200">{tr(error)}</p>
               <button className="btn-gold mt-5" onClick={() => navigate(router, "/")}>
                 {tr("В библиотеку")}
               </button>
-            </>
+            </div>
           ) : (
             <>
-              <h1 className="font-['Playfair_Display'] text-3xl sm:text-4xl">{book?.title ?? tr("Достаём книгу с полки…")}</h1>
-              <div className="mt-6 h-px w-56 bg-white/15">
-                <div className="h-full bg-[#d8bc7a] transition-all duration-500" style={{ width: `${Math.max(5, load * 100)}%` }} />
-              </div>
-              <button className="mt-8 cursor-pointer text-sm text-white/85 underline" onClick={() => navigate(router, "/")}>
+              <div ref={coverHost} aria-hidden="true" className="absolute inset-0 [&_canvas]:size-full" />
+              <button className="opening-cancel btn-ghost absolute bottom-6 left-1/2 -translate-x-1/2" onClick={() => navigate(router, "/")}>
                 {tr("Отмена")}
               </button>
             </>

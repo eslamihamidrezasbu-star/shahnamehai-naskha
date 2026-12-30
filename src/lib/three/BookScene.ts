@@ -930,7 +930,7 @@ export class BookScene {
     // открытие обложки
     if (this.open !== this.openTarget) {
       const d = this.openTarget - this.open;
-      this.open += this.settings.reducedMotion ? d : Math.sign(d) * Math.min(Math.abs(d), dt / (this.openTarget ? 1.5 : 0.8));
+      this.open += this.settings.reducedMotion ? d : Math.sign(d) * Math.min(Math.abs(d), dt / (this.openTarget ? 0.55 : 0.8));
       if (!this.thudded && this.openTarget === 1 && this.open > 0.85) {
         playThud();
         this.thudded = true;

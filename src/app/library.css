@@ -450,3 +450,10 @@
   background: linear-gradient(#21100955, #21100955),
     #482a19 var(--room-image) center / max(100%, 110dvh) 100% no-repeat;
 }
+
+.opening-cancel:not(:focus) {
+  animation: show-cancel 0s 1.5s backwards;
+}
+@keyframes show-cancel {
+  from { visibility: hidden; }
+}

@@ -85,7 +85,7 @@ export class ShelfScene {
   constructor(
     private host: HTMLElement,
     private onSelect: (id: string) => void,
-    private onOpen: (id: string) => void,
+    private onOpen: (id: string, canvas: HTMLCanvasElement, lit: boolean) => void,
     private onSample: () => void,
     private onOpening: (id: string) => void,
   ) {
@@ -455,7 +455,7 @@ export class ShelfScene {
     this.last = now;
     const k = reduced ? 1 : 1 - Math.exp(-dt * 12);
     this.travel = Math.min(1, this.travel + dt / .76);
-    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .82);
+    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .48);
     const o = smoothstep(this.opening, .02, 1);
     if (reduced || this.inspecting) this.gaze.set(0, 0);
     else this.gaze.lerp(this.pointer, k);
@@ -552,7 +552,7 @@ export class ShelfScene {
     this.camera.lookAt(0, lerp(center, .92 - inspectD * tan * .055, focus), lerp(.42, .84, focus));
     this.renderer.render(this.scene, this.camera);
     if (this.opening === 1) {
-      if (!this.opened) this.onOpen(sel.id);
+      if (!this.opened) this.onOpen(sel.id, this.renderer.domElement, this.lampOn);
       this.opened = true;
     } else if (moving) this.wake();
   };

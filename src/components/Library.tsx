@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { keepCover, startOpening } from "@/lib/client/bookOpening";
 import LibraryScans from "./LibraryScans";
 import LampPull from "./LampPull";
 import { Bookcase, MoveDialog } from "./Bookcase";
@@ -232,13 +233,18 @@ export default function Library() {
         shelf.current = new mod.ShelfScene(
           host.current,
           (id) => setSelected(id),
-          (id) => navigate(router, readerPath(files.current.get(id)?.id ?? id)),
+          (id, canvas, lit) => {
+            const file = files.current.get(id)?.id ?? id;
+            keepCover(file, canvas, lit);
+            navigate(router, readerPath(file));
+          },
           () => fileInput.current?.click(),
           (id) => {
             setOpening(true);
-            if (navigator.onLine) router.prefetch(readerPath(files.current.get(id)?.id ?? id));
-            // Fetch the reader code while the book is moving off the shelf.
-            void Promise.all([import("@/lib/client/pageStore"), import("@/lib/three/BookScene")]).catch(() => {});
+            if (!navigator.onLine && navigator.serviceWorker?.controller) return;
+            const file = files.current.get(id)?.id ?? id;
+            startOpening(file);
+            router.prefetch(readerPath(file));
           },
         );
         setScene(shelf.current);
