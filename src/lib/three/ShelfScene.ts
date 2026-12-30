@@ -455,7 +455,7 @@ export class ShelfScene {
     this.last = now;
     const k = reduced ? 1 : 1 - Math.exp(-dt * 12);
     this.travel = Math.min(1, this.travel + dt / .76);
-    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .48);
+    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .85);
     const o = smoothstep(this.opening, .02, 1);
     if (reduced || this.inspecting) this.gaze.set(0, 0);
     else this.gaze.lerp(this.pointer, k);

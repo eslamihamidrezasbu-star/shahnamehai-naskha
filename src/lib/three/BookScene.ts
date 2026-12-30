@@ -930,7 +930,7 @@ export class BookScene {
     // открытие обложки
     if (this.open !== this.openTarget) {
       const d = this.openTarget - this.open;
-      this.open += this.settings.reducedMotion ? d : Math.sign(d) * Math.min(Math.abs(d), dt / (this.openTarget ? 0.55 : 0.8));
+      this.open += this.settings.reducedMotion ? d : Math.sign(d) * Math.min(Math.abs(d), dt / (this.openTarget ? 1.5 : 0.8));
       if (!this.thudded && this.openTarget === 1 && this.open > 0.85) {
         playThud();
         this.thudded = true;
@@ -941,7 +941,7 @@ export class BookScene {
         setTimeout(done, 80);
       }
     }
-    const o = ease(this.open);
+    const o = this.openTarget ? THREE.MathUtils.smoothstep(this.open, 0, 1) : ease(this.open);
     this.book.position.x = -0.5 * (1 - o);
     this.contact.scale.x = 0.5 + o * 0.5;
     this.contact.position.x = (1 - o) * 0.02;
@@ -998,7 +998,7 @@ export class BookScene {
     this.camera.setViewOffset(w, h, 0, (this.insetNow.bottom - this.insetNow.top) / 2, w, h);
     const fitH = (this.PH + 0.17) / 2 / tan / usable;
     const fitW = (single ? 1.1 : 2.36) / 2 / (tan * this.camera.aspect);
-    const d = (Math.max(fitH, fitW) / this.zoom) * (1 + (1 - ease(this.open)) * 0.12);
+    const d = (Math.max(fitH, fitW) / this.zoom) * (1 + (1 - this.opening) * 0.12);
     // Указатель управляет лампой. Только ползунок наклона поворачивает книгу.
     const tilt = THREE.MathUtils.degToRad(clamp(this.settings.tilt, 0, 38));
     this.book.rotation.x = -tilt;
