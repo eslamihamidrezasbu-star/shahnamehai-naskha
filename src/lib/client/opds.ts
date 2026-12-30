@@ -1,13 +1,25 @@
 import { MAX_FILE_SIZE } from "../types";
 import { labels, volume, type BookDetails } from "./classification";
 import { translate as tr } from "./i18n";
-import { extension, type ImportItem } from "./importBooks";
+import { extension, preference, type ImportItem } from "./importBooks";
 
-type Link = { href: string; title?: string; type?: string; rel?: string | string[] };
+type Access = { origin: string; authorization: string };
+export function basicAccess(url: string, username: string, password: string): Access | undefined {
+  if (!username && !password) return;
+  const { origin, protocol, hostname } = new URL(url);
+  if (protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(hostname))
+    throw new Error(tr("Для входа нужен HTTPS или localhost."));
+  if (!username || username.includes(":")) throw new Error(tr("Укажите логин без двоеточия."));
+  const bytes = new TextEncoder().encode(username + ":" + password);
+  return { origin, authorization: "Basic " + btoa(String.fromCharCode(...bytes)) };
+}
+
+type Link = { length?: number; href: string; title?: string; type?: string; rel?: string | string[] };
 type Named = string | { name: string; position?: number };
-type Metadata = { title?: string; author?: Named | Named[]; subject?: Named[];
+type Metadata = { identifier?: string; publisher?: Named | Named[]; language?: string | string[];
+  description?: string; published?: string; modified?: string; custom?: string; title?: string; author?: Named | Named[]; subject?: Named[];
   belongsTo?: { series?: Named | Named[]; collection?: Named[] } };
-type Publication = { metadata: Metadata; links: Link[] };
+type Publication = { images?: Link[]; metadata: Metadata; links: Link[] };
 type Feed = { metadata?: Metadata; publications?: Publication[]; navigation?: Link[]; groups?: Feed[]; links?: Link[] };
 export type Catalog = { title: string; url: string; navigation: Link[]; books: ImportItem[]; next?: string };
 
@@ -34,7 +46,7 @@ export function catalogUrl(input: string, calibre: boolean) {
   return url.href;
 }
 
-async function request(href: string, book: boolean, signal?: AbortSignal) {
+async function request(href: string, book: boolean, access?: Access, signal?: AbortSignal) {
   const limit = book ? MAX_FILE_SIZE : 8 * 1024 * 1024;
   const timeout = AbortSignal.timeout(book ? 120000 : 30000);
   function networkError(error: unknown): never {
@@ -50,10 +62,13 @@ async function request(href: string, book: boolean, signal?: AbortSignal) {
   const response = await fetch(href, {
     credentials: "omit", referrerPolicy: "no-referrer", cache: "no-store",
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
-    headers: book ? {} : { Accept: "application/atom+xml, application/opds+json, application/json, application/xml" },
+    headers: {
+      ...(!book ? { Accept: "application/atom+xml, application/opds+json, application/json, application/xml" } : {}),
+      ...(access && new URL(href).origin === access.origin ? { Authorization: access.authorization } : {}),
+    },
   }).catch(networkError);
-  if (response.status === 401) throw new Error(tr("Сервер требует авторизации (HTTP 401). Bookworm поддерживает только каталоги и файлы без входа в аккаунт."));
-  if (response.status === 403) throw new Error(tr("Сервер запретил доступ (HTTP 403). Проверьте, доступны ли каталог и файлы без авторизации."));
+  if (response.status === 401) throw new Error(tr("Сервер требует авторизации (HTTP 401). Проверьте логин и пароль."));
+  if (response.status === 403) throw new Error(tr("Сервер запретил доступ (HTTP 403). Проверьте права на каталог и файлы."));
   if (response.status === 404) throw new Error(tr("Адрес не найден (HTTP 404). Проверьте ссылку на каталог или книгу."));
   if (!response.ok) throw new Error(tr("Ошибка сервера ({0})", response.status));
   if (!response.body) throw new Error(tr("Сервер вернул пустой ответ."));
@@ -87,19 +102,27 @@ function atom(raw: string, base: string): Feed {
   const rootUrl = baseOf(root, base);
   const links = (el: Element) => children(el, "link").map(link => ({
     href: resolve(link.getAttribute("href") ?? "", baseOf(link, el === root ? rootUrl : baseOf(el, rootUrl))) ?? "",
+    length: Number(link.getAttribute("length")) || undefined,
     type: link.getAttribute("type") ?? "", rel: link.getAttribute("rel") ?? "",
   }));
   const navigation: Link[] = [], publications: Publication[] = [];
   for (const el of root.localName === "entry" ? [root] : children(root, "entry")) {
     const title = text(el, "title");
     const list = links(el);
+    const categories = children(el, "category");
+    const scheme = (c: Element) => c.getAttribute("scheme") ?? "";
+    const custom = categories.filter(c => scheme(c).startsWith("custom_column:"))
+      .map(c => [c.getAttribute("term"), c.getAttribute("label")].join(": ")).join(" · ");
     const nav = list.find(l => /application\/(atom\+xml|opds\+json)/i.test(l.type) &&
       !["self", "start", "up", "search", "related"].includes(l.rel));
     if (nav && !list.some(l => l.rel.includes("/acquisition"))) navigation.push({ ...nav, title });
     else publications.push({ links: list, metadata: {
       title, author: children(el, "author").map(a => text(a, "name") ?? ""),
-      subject: children(el, "category").map(c => c.getAttribute("label") || c.getAttribute("term") || ""),
-      belongsTo: { series: { name: text(el, "series") ?? "", position: Number(text(el, "series_index")) } },
+      identifier: text(el, "id"), language: text(el, "language"), publisher: text(el, "publisher"),
+      description: text(el, "summary") || text(el, "content"), published: text(el, "published"),
+      modified: text(el, "updated"), custom,
+      subject: categories.filter(c => !scheme(c).startsWith("custom_column:") && !scheme(c).endsWith("#series")).map(c => c.getAttribute("label") || c.getAttribute("term") || ""),
+      belongsTo: { series: { name: text(el, "series") ?? "", position: Number(text(el, "series_index")?.replace(",", ".")) } },
     } });
   }
   return { metadata: { title: text(root, "title") }, navigation, publications, links: links(root) };
@@ -109,9 +132,28 @@ const names = (items?: Named | Named[]) => [items ?? []].flat()
   .map(item => typeof item === "string" ? item : item.name).filter(name => typeof name === "string" && name.trim());
 const relations = (l: Link) => Array.isArray(l.rel) ? l.rel : (l.rel ?? "").split(/\s+/);
 
-function acquisition(pub: Publication, base: string): ImportItem | undefined {
+function acquisition(pub: Publication, base: string, sourceId: string, access?: Access): ImportItem | undefined {
   const m = pub.metadata;
   if (typeof m?.title !== "string" || !Array.isArray(pub.links)) return;
+  const choices: ImportItem[] = [];
+  const string = (value: unknown) => typeof value === "string" ? value : undefined;
+  const identifier = string(m.identifier);
+  const series = [m.belongsTo?.series ?? []].flat()[0];
+  const details: BookDetails = {
+    publication: {
+      identifier: identifier?.replace(/^urn:uuid:/i, ""),
+      isbn: identifier?.match(/^urn:isbn:(.+)$/i)?.[1], publisher: names(m.publisher)[0],
+      language: [m.language ?? []].flat().filter(v => typeof v === "string").join(", "),
+      description: string(m.description)?.slice(0, 8000), published: string(m.published),
+      updated: string(m.modified), custom: string(m.custom),
+    },
+    title: m.title.trim(), author: names(m.author).join(", "), tags: labels(names(m.subject)),
+    collections: labels(names(m.belongsTo?.collection)), series: names(series)[0],
+    seriesIndex: volume(typeof series === "object" ? series.position : null),
+  };
+  const art = pub.images?.[0] ?? pub.links.find(l => relations(l).some(r =>
+    /^https?:\/\/opds-spec\.org\/image(\/thumbnail)?$/.test(r)));
+  const cover = art && resolve(art.href, base);
   for (const link of pub.links) {
     if (!relations(link).some(r => /^https?:\/\/opds-spec\.org\/acquisition(\/open-access)?$/.test(r))) continue;
     const url = resolve(link.href, base);
@@ -119,22 +161,24 @@ function acquisition(pub: Publication, base: string): ImportItem | undefined {
     const ext = formats.get(link.type?.split(";")[0].trim().toLowerCase() ?? "") ??
       new URL(url).pathname.match(extension)?.[1].toLowerCase();
     if (!ext) continue;
-    const series = [m.belongsTo?.series ?? []].flat()[0];
-    const details: BookDetails = {
-      title: m.title.trim(), author: names(m.author).join(", "), tags: labels(names(m.subject)),
-      collections: labels(names(m.belongsTo?.collection)), series: names(series)[0],
-      seriesIndex: volume(typeof series === "object" ? series.position : null),
-    };
     const name = m.title + "." + ext;
-    return { name, author: details.author, load: async () => {
-      const { blob } = await request(url, true);
-      return { file: new File([blob], name, { type: blob.type }), details };
-    } };
+    choices.push({
+      name, author: details.author, sourceId, details, size: Number(link.length) || undefined,
+      cover: cover ? async () => (await request(cover, false, access)).blob : undefined,
+      load: async () => {
+        const { blob } = await request(url, true, access);
+        return { file: new File([blob], name, { type: blob.type }), details };
+      },
+    });
   }
+  const rank = (item: ImportItem) => preference.indexOf(item.name.split(".").pop()!);
+  choices.sort((a, b) => rank(a) - rank(b));
+  if (choices.length > 1) return { ...choices[0], formats: choices };
+  return choices[0];
 }
 
-export async function readCatalog(href: string, signal: AbortSignal): Promise<Catalog> {
-  const { blob, url } = await request(href, false, signal);
+export async function readCatalog(href: string, signal: AbortSignal, sourceId: string, access?: Access): Promise<Catalog> {
+  const { blob, url } = await request(href, false, access, signal);
   const raw = (await blob.text()).trim();
   try {
     const feed: Feed = raw.startsWith("{") ? JSON.parse(raw) : atom(raw, url);
@@ -147,7 +191,7 @@ export async function readCatalog(href: string, signal: AbortSignal): Promise<Ca
           navigation.push({ title: link.title, href: target });
       }
       for (const pub of group.publications ?? []) {
-        const item = acquisition(pub, url);
+        const item = acquisition(pub, url, sourceId, access);
         if (item) books.push(item);
       }
     }

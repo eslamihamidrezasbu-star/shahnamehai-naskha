@@ -16,18 +16,36 @@ const click = name => button(name).click();
 const fixture = {
   "/calibre/opds": '<feed xmlns="http://www.w3.org/2005/Atom"><title>City Library</title><entry><title>Stories</title><link href="shelf" type="application/atom+xml" rel="subsection"/></entry></feed>',
   "/calibre/shelf": `<feed xmlns="http://www.w3.org/2005/Atom"><title>Fiction</title>
-    <entry><title>Cloud</title><author><name>Rin</name></author><category term="Weather"/>
+    <entry><title>Cloud</title><author><name>Rin</name></author><id>urn:uuid:abc123</id><publisher><name>North</name></publisher><summary>Clouds overhead</summary>
+    <category term="Weather"/><category scheme="custom_column:rating" term="rating" label="Five"/>
+    <category scheme="http://calibre.kovidgoyal.net/2009/metadata#series" label="Sky [1]"/>
+    <link href="https://images.invalid/cover" type="image/jpeg" rel="http://opds-spec.org/image"/>
+    <link href="/cloud.epub" type="application/epub+zip" rel="http://opds-spec.org/acquisition"/>
     <link href="/cloud" type="text/plain" rel="http://opds-spec.org/acquisition/open-access"/></entry>
     <link rel="next" href="/more"/></feed>`,
   "/more": JSON.stringify({ metadata: { title: "More" }, groups: [{ publications: [
     { metadata: { title: "Ocean", author: { name: "Aria" }, belongsTo: { series: [{ name: "Tides", position: 2 }] } },
+      images: [{ href: "/calibre/cover.png", type: "image/png" }],
       links: [{ rel: "http://opds-spec.org/acquisition", href: "/ocean.txt" }] },
     { metadata: { title: "Unavailable" }, links: [{ rel: "http://opds-spec.org/acquisition/buy", href: "/buy.txt" }] },
   ] }] }),
-  "/cloud": "In the sky.\n".repeat(40), "/ocean.txt": "Along the shore.\n".repeat(55),
+  "/invalid": "not a feed", "/cloud": "In the sky.\n".repeat(40), "/ocean.txt": "Along the shore.\n".repeat(55),
 };
+const cover = Buffer.from(await page.evaluate(() => {
+  const canvas = document.createElement("canvas");
+  canvas.getContext("2d").fillRect(0, 0, 80, 120);
+  return canvas.toDataURL().split(",")[1];
+}), "base64");
+const requests = [];
 await page.route("**/*", async route => {
   const url = new URL(route.request().url());
+  const auth = (await route.request().allHeaders()).authorization;
+  if (url.pathname.startsWith("/calibre/") || ["/cloud", "/more", "/ocean.txt", "/cover"].includes(url.pathname)) {
+    requests.push([url.pathname, auth]);
+    if (url.pathname === "/cover") return route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" } });
+    if (!auth) return route.fulfill({ status: 401 });
+  }
+  if (url.pathname === "/calibre/cover.png") return route.fulfill({ body: cover, contentType: "image/png" });
   const denied = url.pathname.match(/^\/(401|403|404)(?:\/opds)?$/);
   if (denied) return route.fulfill({ status: Number(denied[1]), body: "" });
   if (Object.hasOwn(fixture, url.pathname)) return route.fulfill({ body: fixture[url.pathname], contentType: "text/plain" });
@@ -69,10 +87,19 @@ try {
   await page.getByLabel("Calibre server").check();
   await readOnly.waitFor();
   await expectFailure("https://localhost/401", /requires authentication .*HTTP 401/);
+  async function signIn() {
+    await page.getByLabel("Username").fill("reader");
+    await page.getByLabel("Password", { exact: true }).fill("tést");
+  }
+  await address.fill("http://catalog.invalid/");
+  await signIn();
+  await click("Connect");
+  await page.getByRole("alert").filter({ hasText: "Use HTTPS or localhost" }).waitFor();
   await address.fill("https://localhost/calibre/");
+  await signIn();
   await click("Connect");
   await click("Stories");
-  await page.getByText("Cloud.txt").waitFor();
+  await page.getByText("Cloud.epub").waitFor();
   await click("Next page");
   await page.getByText("Ocean.txt").waitFor();
   assert.equal(await page.getByRole("checkbox").count(), 1);
@@ -82,11 +109,36 @@ try {
   await page.getByText(/Tides № 2/).waitFor();
   await click("Sources");
   await page.getByText("City Library").click();
+  await page.getByRole("alert").filter({ hasText: /HTTP 401/ }).waitFor();
+  await signIn();
+  await click("Connect");
   await click("Stories");
+  await page.getByLabel("Format · Cloud.epub").selectOption({ label: "TXT" });
+  await page.getByText("Book details", { exact: true }).click();
+  await page.getByText("Clouds overhead").waitFor();
   await page.getByText("Cloud.txt").click();
   await click("Add · 1");
   await page.getByRole("heading", { name: "Cloud" }).waitFor();
-  console.log("Calibre server, OPDS XML and JSON navigation, relative URLs and selected imports");
+  assert.ok(requests.some(([path, auth]) => path === "/cover" && !auth));
+  assert.ok(requests.filter(([, auth]) => auth).every(([path, auth]) =>
+    path !== "/cover" && auth === "Basic " + Buffer.from("reader:tést").toString("base64")));
+  const books = () => page.evaluate(async () => {
+    const db = await new Promise(resolve => {
+      const req = indexedDB.open("bookworm-library");
+      req.onsuccess = () => resolve(req.result);
+    });
+    const query = db.transaction("books").objectStore("books").getAll();
+    const result = await new Promise(resolve => { query.onsuccess = () => resolve(query.result); });
+    db.close();
+    return result;
+  });
+  assert.ok((await books()).find(b => b.title === "Ocean").coverJpeg.startsWith("data:image/jpeg"));
+  const cloud = (await books()).find(b => b.title === "Cloud");
+  assert.deepEqual(cloud.tags, ["Weather"]);
+  assert.equal(cloud.publication.custom, "rating: Five");
+  assert.equal(cloud.publication.identifier, "abc123");
+  assert.equal(cloud.publication.publisher, "North");
+  console.log("Calibre server, scoped Basic auth, XML and JSON navigation, format selection, metadata and covers");
   await page.evaluate(async () => {
     await window.writeBookFile("metadata.opf", '<package><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>River</dc:title><dc:creator>Rin</dc:creator><dc:subject>Travel</dc:subject><meta name="calibre:series" content="Tides"/><meta name="calibre:series_index" content="1"/></metadata></package>');
     await window.writeBookFile("a.txt", "On the water.\n".repeat(40));
@@ -101,13 +153,65 @@ try {
   await click("Sources");
   await page.getByText("My Calibre").click();
   await page.getByText("No new books").waitFor();
+  const river = (await books()).find(b => b.title === "River");
+  await page.evaluate(async () => {
+    await window.writeBookFile("metadata.opf", '<package><metadata xmlns:dc="urn:dc" xmlns:opf="urn:opf"><dc:title>River</dc:title><dc:creator>Rina</dc:creator><dc:identifier opf:scheme="uuid">river-id</dc:identifier><dc:identifier opf:scheme="ISBN">1234567890</dc:identifier><dc:subject>Travel</dc:subject><meta name="calibre:series" content="Tides"/><meta name="calibre:series_index" content="1"/></metadata></package>');
+  });
+  await click("Check now");
+  await page.getByText("Changes in Calibre").click();
+  await click("Add · 1");
+  await page.getByText(/Rina/).first().waitFor();
+  const updated = (await books()).find(b => b.id === river.id);
+  assert.equal(updated.author, "Rina");
+  assert.equal(updated.publication.identifier, "river-id");
+  assert.equal(updated.publication.isbn, "1234567890");
+  await click("Sources");
+  await page.getByText("My Calibre").click();
+  await page.getByText("No new books").waitFor();
+  await page.evaluate(async () => {
+    const db = await new Promise(resolve => {
+      const req = indexedDB.open("bookworm-library");
+      req.onsuccess = () => resolve(req.result);
+    });
+    const store = db.transaction("books", "readwrite").objectStore("books");
+    const query = store.getAll();
+    query.onsuccess = () => {
+      const book = query.result.find(b => b.title === "River");
+      store.put({ ...book, author: "Local author", lastPage: 2 }, book.id);
+    };
+    db.close();
+    const canvas = document.createElement("canvas");
+    canvas.getContext("2d").fillRect(0, 0, 80, 120);
+    await window.writeBookFile("cover.jpg", await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg")));
+  });
+  await click("Check now");
+  await page.getByText("Changes in Calibre").click();
+  await click("Add · 1");
+  await page.getByRole("heading", { name: "River" }).waitFor();
+  await page.getByText(/Book details updated/).waitFor();
+  const refreshed = (await books()).find(b => b.id === river.id);
+  assert.ok(refreshed.coverJpeg.startsWith("data:image/jpeg"));
+  assert.equal(refreshed.author, "Local author");
+  assert.equal(refreshed.lastPage, 2);
+  await click("Sources");
+  await page.getByText("My Calibre").click();
+  await page.getByText("No new books").waitFor();
+  await page.evaluate(async () => {
+    const directory = await (await window.showDirectoryPicker()).getDirectoryHandle("Author");
+    await directory.removeEntry("a.txt");
+  });
+  await click("Check now");
+  await page.getByText("Missing from folder: 1").waitFor();
+  assert.equal((await books()).length, 3);
   await page.evaluate(async () => {
     await window.writeBookFile("second.fb2", "<FictionBook><description><title-info><genre>history</genre><book-title>New</book-title></title-info></description><body><p>New volume</p></body></FictionBook>");
     document.dispatchEvent(new Event("visibilitychange"));
   });
   await page.getByText("Author/second.fb2").waitFor();
+  await page.getByText("Changes in Calibre").waitFor();
+  assert.equal(await page.getByText("Missing from folder: 1").count(), 0);
   await page.keyboard.press("Escape");
-  console.log("Stored folder, OPF metadata, detection after reload, and rescan without duplicates");
+  console.log("OPF and cover refresh, local edits, progress, missing paths and identifier matching");
   await click("List view");
   await click("Edit · River");
   await page.locator('[name="collections"]').fill("Weekend, Shelf A");
@@ -135,7 +239,7 @@ try {
   }
   await click("Search");
   await click("Sources");
-  await page.getByLabel("Catalog URL").fill("https://localhost/cloud");
+  await page.getByLabel("Catalog URL").fill("https://localhost/invalid");
   await click("Connect");
   await page.getByRole("dialog").getByRole("alert").filter({ hasText: "Cannot read this OPDS catalog." }).waitFor();
   assert.equal(await button("Disconnect source").count(), 2);

@@ -8,7 +8,7 @@ import { useLanguage } from "@/lib/client/i18n";
 
 type Row = {
   file: ImportItem;
-  status: "waiting" | "running" | "added" | "duplicate" | "restored" | "failed" | "canceled";
+  status: "waiting" | "running" | "added" | "updated" | "duplicate" | "restored" | "failed" | "canceled";
   message?: string;
 };
 type Batch = { rows: Row[]; index: number; progress: number; busy: boolean };
@@ -41,7 +41,7 @@ export function useImportQueue(finish: (id?: string) => Promise<void>) {
         progress(0);
         try {
           const { file, details } = await row.file.load();
-          const { status, book } = await importBook(file, known, shelf, progress, details);
+          const { status, book } = await importBook(file, known, shelf, progress, details, row.file);
           await row.file.imported?.();
           if (!selected || status !== "duplicate") selected = book.id;
           rows[index] = { ...row, status, message: status === "duplicate" ? book.title : undefined };
@@ -64,6 +64,7 @@ export function useImportQueue(finish: (id?: string) => Promise<void>) {
       running.current = false;
       if (rows.length === 1 && selected) {
         const row = rows[0];
+        if (row.status === "updated") setNotice(tr("Карточка обновлена") + " · " + row.file.name);
         if (row.status === "duplicate") setNotice(tr("Уже на полке") + " · " + row.message);
         if (row.status === "restored") setNotice(tr("Из корзины") + " · " + row.file.name);
         setBatch(undefined);
@@ -81,7 +82,7 @@ export function ImportQueue({ batch, cancel, close, retry }: {
   const [stopping, setStopping] = useState(false);
   const failed = busy ? [] : rows.filter(r => r.status === "failed" || r.status === "canceled");
   const labels = { waiting: tr("В очереди"), running: Math.floor(progress * 100) + "%",
-    added: tr("Добавлена"), restored: tr("Из корзины"), duplicate: tr("Уже на полке"),
+    added: tr("Добавлена"), updated: tr("Карточка обновлена"), restored: tr("Из корзины"), duplicate: tr("Уже на полке"),
     failed: tr("Ошибка"), canceled: tr("Отменено") };
   const percent = Math.floor(100 * (index + progress) / rows.length);
   return <div className="fixed inset-0 z-50 grid place-items-center bg-black/60 p-4">
@@ -96,7 +97,7 @@ export function ImportQueue({ batch, cancel, close, retry }: {
         <progress className="mt-2 h-1.5 w-full accent-[#d8bc7a]" value={percent} max={100} />
       </div> : <p role="status" className="text-sm text-[#ebd4a1]">{tr("Добавлено {0} · Дубликатов {1} · Пропущено {2}",
         rows.filter(r => r.status === "added" || r.status === "restored").length,
-        rows.filter(r => r.status === "duplicate").length, failed.length)}</p>}
+        rows.filter(r => r.status === "duplicate").length, failed.length)}{rows.some(r => r.status === "updated") && " · " + tr("Карточка обновлена") + " × " + rows.filter(r => r.status === "updated").length}</p>}
       <ol className="thin-scroll min-h-16 overflow-y-auto text-sm">
         {(busy ? rows.slice(Math.max(0, index - 3), index + 8) : rows).map(({ file, status, message }, i) => {
           const Icon = status === "failed" ? CircleAlert : status === "duplicate" ? Copy : status === "running" ? LoaderCircle : Check;

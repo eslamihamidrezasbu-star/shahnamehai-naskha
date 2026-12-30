@@ -116,6 +116,9 @@ try {
     req.onsuccess = () => {
       const book = req.result.find(b => b.title === "A");
       book.lastPage = 2; book.shelf = "Scans";
+      book.publication = { publisher: "North" };
+      book.catalogHistory = [{ date: new Date().toISOString(), source: "/books/OL12M",
+        fields: [{ key: "publisher", before: "", after: "North" }] }];
       book.series = "Atlas"; book.seriesIndex = 2;
       book.collections = ["References"]; book.tags = ["Maps"]; book.genres = ["Travel"];
       tx.objectStore("books").put(book, book.id);
@@ -159,7 +162,7 @@ try {
     assert.equal(after.books.length, 2);
     assert.equal(after.books[0].lastPage, 2);
     assert.equal(after.books[0].shelf, "Scans");
-    for (const key of ["collections", "series", "seriesIndex", "genres", "tags"])
+    for (const key of ["collections", "series", "seriesIndex", "genres", "tags", "publication", "catalogHistory"])
       assert.deepEqual(after.books[0][key], original.books[0][key]);
     assert.equal(after.prefs.scanBackground, "#c4ead2");
     assert.equal(after.marks.length, 1);

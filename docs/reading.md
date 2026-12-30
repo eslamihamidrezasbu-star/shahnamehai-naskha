@@ -52,7 +52,7 @@ Open **Sources** in the library toolbar. On small screens, tap the tag icon firs
 | Source | How to import books |
 | --- | --- |
 | **Folder** | Select a directory to check it and its subfolders for new and changed files. |
-| **Calibre folder** | Select the root of your Calibre library. Bookworm imports titles, authors, series and tags from `metadata.opf`. **Read-only.** Bookworm never writes to Calibre. Later edits in Calibre do not update the title, tags or cover of an imported copy. |
+| **Calibre folder** | Select the root of your Calibre library. Bookworm imports titles, authors, series and tags from `metadata.opf`. **Read-only.** Bookworm never writes to Calibre. Choose a changed entry and select **Add** to refresh its details and cover from `metadata.opf` and `cover.jpg`. |
 | **Calibre server** | Enter the server address, such as `http://localhost:8080`, and choose **Connect**. Bookworm adds `/opds` to the address. This is a one-way import. Open the catalog again to browse changes. |
 | **OPDS catalog** | Enter an OPDS 1.x (Atom) or 2.0 (JSON) feed URL and choose **Connect**. Browse sections and pages to find books. |
 
@@ -61,24 +61,45 @@ Open **Sources** in the library toolbar. On small screens, tap the tag icon firs
 > | Requirement | What to check |
 > | --- | --- |
 > | Cross-origin access | When the server has a different origin, both the feed and book downloads need [CORS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) headers that allow the Bookworm origin. Check `Access-Control-Allow-Origin` on your Calibre server or proxy. |
-> | Access without signing in | Bookworm sends no credentials. A catalog or download that requires a password may return HTTP 401 or 403. |
+> | Optional HTTP Basic login | Enter the username and password over HTTPS or loopback. Bookworm sends them only to the original origin, without cookies. Allow the `Authorization` header in CORS preflight responses. Bookworm saves the address only. To reopen a private source, select it, enter credentials after HTTP 401 and click **Connect**. |
 > | HTTPS | An HTTPS page such as GitHub Pages can block an HTTP catalog or download as [mixed content](https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/Mixed_content). Use HTTPS for both, or run Bookworm locally on `http://localhost`. Browsers generally allow loopback addresses. |
 >
 > To diagnose a failure, open the browser console on the Bookworm page. Replace `YOUR_URL` in `fetch('YOUR_URL', { credentials: 'omit' }).then(r => console.log(r.status))` with the feed URL. Check the console for CORS or mixed content warnings. If the feed works but a book fails, check its direct download URL too.
 
+For Calibre-Web-Automated, use **Calibre server** with the server root, or enter the feed under **OPDS catalog**. Select a format beside a title before downloading. The default order is EPUB, FB2, PDF, CBZ, TXT. Expand **Book details** in the import list or the book editor to inspect publication data. Cover downloads are optional and limited to 8 MiB. Bookworm keeps a small JPEG locally. For a catalog refresh, reselect the book and download it again.
+
+When the content matches, Bookworm refreshes the same source’s details, preserving local title, author and series edits, local tags and reading data. It does not automatically remove books missing from the source. Different file contents stay separate even when a catalog reuses a UUID.
+
 **Linked folders** require a browser with a directory picker on HTTPS or localhost. Bookworm checks folders when the library opens, when you return to the tab and every minute while the library is visible. A badge shows how many files are waiting for review. Choose **Check now** to rescan or grant access again. Disconnecting a source keeps imported copies in your library.
 
-Scans look for new paths or changes to a book file’s size or modification time. Editing only a separate `metadata.opf` does not trigger a new import. If you select a changed book for import, Bookworm checks its contents. Changed bytes create a separate book with its own progress and annotations. Keep the original file for sync.
+Scans look for new paths or changes to a book file’s size or modification time. Calibre scans also check the size and modification time of `metadata.opf` and `cover.jpg`. The first scan after upgrading may offer older entries again. For earlier imports without an edit history, existing titles and authors are kept. If you select a changed book for import, Bookworm checks its contents. Changed bytes create a separate book with its own progress and annotations. Keep the original file for sync.
 
 When a Calibre book folder contains `metadata.opf` and multiple formats, Bookworm prefers EPUB, then FB2, PDF, CBZ and TXT. Choose **Folder** to see every supported file instead.
 
-For each book selected from a network catalog, Bookworm downloads the first supported direct link.
+Bookworm downloads one selected format per catalog entry.
 
 ### Organize your books
 
+#### Smart shelves
+
+In **Collections**, combine collection, series, genre, tag, reading state and a rolling number of days since import. Enter a shelf name and click **Save**. Open the saved shelf to apply its rules across the library. Use **Edit** to change its rules or name. Deleting a rule keeps the books. Rules stay in the current browser profile, outside library archives.
+
+For example, select **Unread**, enter **30** under **Added in last N days**, and save the shelf as **New arrivals**. A book leaves the shelf when you start reading it or when it falls outside the 30-day window. The file stays in your library.
+
+#### Review duplicates
+
+Open **Collections → Duplicates** to review matches by file hash, identifier within a source, ISBN or normalized title and author. Select the primary record before choosing **Merge**. Its metadata gains missing values, tags, genres and collections. The second file keeps its own progress and annotations in Trash. **Restore to shelf** brings that copy back and leaves the combined details on the primary record. Use **Different books** to dismiss a suggestion and **Show hidden pairs** to reset dismissals.
+
+#### Fill metadata
+
+Open the book editor before making manual changes and choose **Fill metadata**. Check the search box before pressing **Search**. Bookworm sends its contents, initially the ISBN or title and author, to [Open Library](https://openlibrary.org/). Selecting a result requests the edition, the work description if needed and an available cover. Review the old and new values. Only empty fields are checked by default. Save your selection or close without changes. Reopen this tool for the last five saved changes and **Undo**. Undo preserves fields edited since that change.
+
+
+#### Edit and search
+
 - **Edit one book.** Click the pencil on the shelf or in **List view**. Enter a series and volume number. Separate multiple collections, genres or tags with commas.
 - **Edit several books.** In **Shelves**, click **Choose books**, select books or entire rows, then click **Collections**. You can also apply filters in **Collections** and choose **Edit books together** to update all matches.
-- **Find a book.** Search by title, author, collection, series, genre or tag. Combine filters in **Collections** and click **Show books**. Selecting a series sorts its books by volume number.
+- **Find a book.** Search by title, author, ISBN, publisher, collection, series, genre or tag. Combine filters in **Collections** and click **Show books**. Selecting a series sorts its books by volume number.
 
 Book details stay on the device and are included in [full library backups](storage.md#full-library-backup). Source addresses and folder permissions stay in the current browser profile. Reconnect sources after restoring to another device.
 

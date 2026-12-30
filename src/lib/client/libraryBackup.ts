@@ -32,8 +32,21 @@ function preferences(value: Partial<Settings>) {
     Object.hasOwn(value, k)).map(k => [k, clean[k as keyof Settings]]));
 }
 
+function validCover(value: unknown) {
+  return typeof value === "string" && value.length <= 300000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(value);
+}
+
 function checkEntry(entry: Entry) {
   const { book: b, marks, history } = entry;
+  if (b?.coverJpeg != null && !validCover(b.coverJpeg)) throw new Error(tr("Некорректные данные книги"));
+  if (b?.catalogHistory != null && (!Array.isArray(b.catalogHistory) || b.catalogHistory.length > 5 ||
+      b.catalogHistory.some(change => !date(change?.date) || !/^\/books\/OL\d+M$/.test(change.source) ||
+        !Array.isArray(change.fields) || change.fields.some(field =>
+          !["title", "author", "coverJpeg", "isbn", "publisher", "published", "language", "description"].includes(field?.key) ||
+          [field.before, field.after].some(v => typeof v !== "string" || (field.key === "coverJpeg" && !!v && !validCover(v)))))))
+    throw new Error(tr("Некорректные данные книги"));
+  if (b?.publication != null && (typeof b.publication !== "object" || Array.isArray(b.publication) ||
+      Object.values(b.publication).some(v => typeof v !== "string"))) throw new Error(tr("Некорректные данные книги"));
   if (!b || typeof b.title !== "string" || !b.title.trim() || typeof b.author !== "string" ||
       typeof b.lastDevice !== "string" || typeof (b.shelf ?? "") !== "string" ||
       typeof (b.series ?? "") !== "string" || (b.seriesIndex != null && !Number.isFinite(b.seriesIndex)) ||
@@ -153,7 +166,8 @@ export async function inspectLibrary(file: Blob, password: string, progress: Pro
       } else {
         const { collections, series, seriesIndex, genres, tags } = book;
         const meta = { title, author, pageCount, color, shelf: shelf ?? "", sha256, lastPage, lastDevice: "",
-          collections, series, seriesIndex, genres, tags,
+          collections, series, seriesIndex, genres, tags, publication: book.publication, coverJpeg: book.coverJpeg,
+          catalogHistory: book.catalogHistory,
           lastOpenedAt, createdAt, ...(book.archivedAt ? { archivedAt: book.archivedAt } : {}) };
         await checkSpace(book.size);
         dest = await uploadBook(input, meta, p => report(i + p * .7, count, title));

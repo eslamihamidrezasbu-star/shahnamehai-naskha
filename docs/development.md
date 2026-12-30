@@ -38,8 +38,9 @@ Install Google Chrome and build the static site with its default `/bookworm` bas
 | Command | What it checks |
 | --- | --- |
 | `node tests/formats.mjs` | All five formats, lighting controls, keyboard access, reduced motion, page turns and saved progress |
-| `node tests/library.mjs` | Batch import, scan colors and an encrypted archive round trip across browser profiles |
-| `node tests/collections.mjs` | Calibre and OPDS fixtures, folder rescans, bulk edits and filtering 1,003 records |
+| `node tests/library.mjs` | Batch import, scan colors and encrypted archive restore with metadata history across browser profiles |
+| `node tests/catalog.mjs` | Smart shelves, duplicate review and restore, Open Library fixtures and metadata undo |
+| `node tests/collections.mjs` | Calibre folder changes, OPDS login and credential scope, format selection, cover imports and filtering 1,003 records |
 | `node tests/ocr.mjs` | Recognition during reading, language changes, search, accented text, cached results and searchable PDFs |
 | `node tests/history.mjs` | Local note history and recovery |
 | `node tests/sha-mismatch.mjs` | An EPUB metadata edit creates a separate record. Reimporting the original restores its progress and highlight. |

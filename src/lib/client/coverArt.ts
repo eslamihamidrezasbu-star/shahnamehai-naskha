@@ -31,7 +31,29 @@ async function preview(doc: BookDocument) {
   } finally { bmp.close(); }
 }
 
-export async function rememberCover(id: string, doc: BookDocument) {
+// Persist a bounded raster thumbnail with the local book, never a remote URL.
+export async function thumbnail(blob: Blob) {
+  if (!blob.size || blob.size > 8 * 1024 * 1024) return;
+  const bmp = await createImageBitmap(blob);
+  try {
+    const scale = Math.min(1, 384 / Math.max(bmp.width, bmp.height));
+    const canvas = makeCanvas(Math.max(1, Math.round(bmp.width * scale)), Math.max(1, Math.round(bmp.height * scale)));
+    canvas.getContext("2d")!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/jpeg", .82);
+  } finally { bmp.close(); }
+}
+
+async function externalCover(jpeg: string) {
+  const image = new Image();
+  image.src = jpeg;
+  await image.decode();
+  const canvas = makeCanvas(image.width, image.height);
+  canvas.getContext("2d")!.drawImage(image, 0, 0);
+  return canvas;
+}
+
+export async function rememberCover(id: string, doc: BookDocument, jpeg?: string) {
+  if (jpeg) return externalCover(jpeg);
   if (!previews.has(id)) {
     const art = await preview(doc).catch(() => null);
     if (previews.size >= 8) previews.delete(previews.keys().next().value!);
@@ -41,6 +63,7 @@ export async function rememberCover(id: string, doc: BookDocument) {
 }
 
 export async function shelfCover(book: BookMeta) {
+  if (book.coverJpeg) return externalCover(book.coverJpeg);
   if (previews.has(book.id)) return previews.get(book.id);
   const doc = await openBook(await downloadBook(book, () => {}));
   try { return await rememberCover(book.id, doc); }

@@ -8,7 +8,7 @@ import { backCover, giltCover, jacket, librarySpine } from "@/lib/client/binding
 import type { BookMeta } from "@/lib/types";
 import { cloth, frontCover, hashString, makeCanvas, marbledPaper, pageEdges } from "@/lib/client/textures";
 
-type Binding = Pick<BookMeta, "id" | "title" | "author" | "color" | "pageCount">;
+type Binding = Pick<BookMeta, "id" | "title" | "author" | "color" | "pageCount" | "coverJpeg">;
 const sample: Binding = { id: "", title: "Bookworm", author: "", color: "#213e29", pageCount: 356 };
 
 interface ShelfBook {
@@ -199,7 +199,7 @@ export class ShelfScene {
     ctx.fillRect(98, 95, 316, 322);
     shade.material.opacity = .64;
     this.scene.add(group, shadow, shade);
-    return { art, back, color: b.color, shade, id: b.id, key: `${b.id}|${b.title}|${b.author}|${b.color}`, group, shadow, w, h, th, hinge, x: NaN, face: 0, peek: 0, from: { x: NaN, face: 0 } };
+    return { art, back, color: b.color, shade, id: b.id, key: `${b.id}|${b.title}|${b.author}|${b.color}|${!!b.coverJpeg}`, group, shadow, w, h, th, hinge, x: NaN, face: 0, peek: 0, from: { x: NaN, face: 0 } };
   }
 
   private destroy(b: ShelfBook) {
@@ -242,7 +242,7 @@ export class ShelfScene {
     // Bound texture memory even for large libraries. The offscreen shelf is virtual.
     const from = Math.max(0, this.center - 14);
     this.books = this.editions.slice(from, this.center + 15).map((meta) => {
-      const key = `${meta.id}|${meta.title}|${meta.author}|${meta.color}`;
+      const key = `${meta.id}|${meta.title}|${meta.author}|${meta.color}|${!!meta.coverJpeg}`;
       const found = old.get(key);
       if (found) {
         old.delete(key);

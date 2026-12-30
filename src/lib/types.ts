@@ -8,7 +8,39 @@ export interface Classification {
   tags?: string[];
 }
 
+export interface PublicationInfo {
+  identifier?: string;
+  isbn?: string;
+  publisher?: string;
+  language?: string;
+  published?: string;
+  updated?: string;
+  description?: string;
+  custom?: string;
+}
+
+export type CatalogField = "title" | "author" | "coverJpeg" | "isbn" | "publisher" | "published" | "language" | "description";
+export interface CatalogChange {
+  date: string;
+  source: string;
+  fields: { key: CatalogField; before: string; after: string }[];
+}
+
 export interface BookMeta extends Classification {
+  catalogHistory?: CatalogChange[];
+  mergedInto?: string;
+  distinctFrom?: string[];
+  publication?: PublicationInfo;
+  coverJpeg?: string;
+  importedFrom?: {
+    sourceId: string;
+    identifier?: string;
+    title?: string;
+    author?: string;
+    series?: string;
+    seriesIndex?: number | null;
+    tags?: string[];
+  };
   id: string;
   title: string;
   author: string;

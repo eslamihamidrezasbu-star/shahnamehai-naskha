@@ -93,7 +93,19 @@ export function packageDetails(pkg: Document): BookDetails {
   const group = meta.find(el => el.getAttribute("property") === "belongs-to-collection");
   const position = meta.find(el => el.getAttribute("property") === "group-position" &&
     (!group?.id || el.getAttribute("refines") === "#" + group.id));
+  const identifiers = elements(root, "identifier");
+  const byScheme = (scheme: string) => identifiers.find(el =>
+    Array.from(el.attributes).some(a => a.localName === "scheme" && a.value.toLowerCase() === scheme)
+    || el.id.toLowerCase() === scheme || el.textContent?.toLowerCase().startsWith("urn:" + scheme + ":")
+  )?.textContent?.trim().replace(/^urn:(uuid|isbn):/i, "");
   return {
+    publication: {
+      identifier: byScheme("uuid") || value(root, "identifier"), isbn: byScheme("isbn"),
+      publisher: value(root, "publisher"), language: value(root, "language"),
+      description: value(root, "description").slice(0, 8000), published: value(root, "date"),
+      updated: meta.find(el => el.getAttribute("property") === "dcterms:modified")?.textContent?.trim()
+        || calibre("timestamp"),
+    },
     title: value(root, "title"),
     author: elements(root, "creator").map(el => el.textContent?.trim()).filter(Boolean).join(", "),
     series: calibre("series") || group?.textContent?.trim(),

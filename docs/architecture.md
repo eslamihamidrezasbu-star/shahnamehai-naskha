@@ -20,10 +20,18 @@ CBZ ─────────────── ordered images ───┴─
                                              BookScene
 ```
 
-1. **Read and identify.** [Import](../src/lib/client/importBooks.ts) checks the extension, size and available space. [BookSource](../src/lib/client/bookSource.ts) reads bytes by range and computes a SHA-256 fingerprint in 4 MiB chunks. An [existing match](../src/lib/client/matching.ts) skips another import or restores an archived copy.
+1. **Read and identify.** [Import](../src/lib/client/importBooks.ts) checks the extension, size and available space. [BookSource](../src/lib/client/bookSource.ts) reads bytes by range and computes a SHA-256 fingerprint in 4 MiB chunks. An [existing match](../src/lib/client/matching.ts) can refresh source details or restore an archived copy without storing the same file twice.
 2. **Open the document.** [The loader](../src/lib/client/books.ts) extracts metadata and opens a [PDF.js document](../src/lib/client/pdf.ts) or produces blocks of text, illustrations and page breaks. Bookworm extracts content from EPUB and FB2 files without inserting their markup into the app.
 3. **Lay out pages.** [The layout engine](../src/lib/client/flow.ts) measures text after the fonts load. A fixed print area keeps page boundaries stable as the window changes size. CBZ images become individual pages in numeric filename order.
 4. **Prepare the spread.** [PageStore](../src/lib/client/pageStore.ts) renders each page to a canvas, composes the paper and annotations, and supplies a Three.js texture. It evicts the least recently used unpinned pages, targeting eight entries on coarse pointers and sixteen elsewhere. Map thumbnails have their own cache.
+
+## Catalogs and book identity
+
+[Folder scans](../src/lib/client/sources.ts) compare relative paths, sizes and modification times. A Calibre scan also checks `metadata.opf` and `cover.jpg`. [OPDS](../src/lib/client/opds.ts) reads Atom and JSON feeds, groups supported download links by entry and fetches the selected format. Both paths feed the same [import queue](../src/components/ImportQueue.tsx).
+
+A file hash identifies the copy that owns reading progress and annotations. A catalog identifier can help recognize a moved entry within its source. [Duplicate review](../src/lib/client/duplicates.ts) also considers ISBN and normalized title and author. Merging adds details to the chosen book and archives the other copy with its original reading data.
+
+[Smart shelves](../src/components/Collections.tsx) save filter rules per browser library. The [matcher](../src/lib/client/classification.ts) evaluates them against current book records. [Open Library lookup](../src/lib/client/catalog.ts) reads publication fields from the selected edition and can fall back to the work for a description. Undo checks the current value of each field before restoring its previous value.
 
 ## How the page turns
 

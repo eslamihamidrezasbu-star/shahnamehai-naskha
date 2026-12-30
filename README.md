@@ -43,6 +43,16 @@ Open [localhost:3000](http://localhost:3000), choose **Add sample book** and sel
 
 To try it without installing anything, [open the hosted reader](https://resarytrew.github.io/bookworm/). Drag a DRM-free book onto the shelf or use the sample. The [import limit](docs/reading.md#supported-formats) is 300 MiB per file. Large scans can exhaust memory on mobile devices.
 
+## Bring your library into Bookworm
+
+Open **[Sources](docs/reading.md#sources-and-collections)** to link a Calibre folder or browse a Calibre, Calibre-Web-Automated or OPDS server. Select the books to import. When a catalog offers several formats, choose one before downloading. Linked Calibre folders are read-only. Review changes to book details and covers on the next scan.
+
+| To do this | Open |
+| --- | --- |
+| Keep a list of unread books added in the last 30 days | **[Collections](docs/reading.md#smart-shelves)**. Choose **Unread**, enter **30**, name the smart shelf and save it. |
+| Compare two editions before combining their details | **[Collections → Duplicates](docs/reading.md#review-duplicates)**. Choose the main copy. The other file keeps its reading position and notes in Trash. |
+| Find a missing cover, ISBN or publisher | **[Edit → Fill metadata](docs/reading.md#fill-metadata)**. Search Open Library, select an edition and review the proposed changes. |
+
 ## Watch the Bookworm demo
 
 https://github.com/user-attachments/assets/a03b2edc-7f04-478e-ae2b-09d0d530532b
@@ -61,6 +71,7 @@ Bookworm uses Next.js and React for the library and reading tools. Three.js rend
 | Stage | How it works |
 | --- | --- |
 | [Import](src/lib/client/importBooks.ts) | Read the file in chunks and match its contents against books already on the device. |
+| [Organize](docs/architecture.md#catalogs-and-book-identity) | Refresh source details, compare possible duplicates and evaluate saved shelf rules on the device. |
 | [Layout](src/lib/client/books.ts) | PDF.js preserves PDF pages. The [layout engine](src/lib/client/flow.ts) paginates EPUB, FB2 and TXT. Each CBZ image becomes a page. |
 | [Render](src/lib/client/pageStore.ts) | Compose pages and marks on canvases, then use them as textures on the [turning sheets](src/lib/three/BookScene.ts). |
 | [Recognize text](src/lib/client/ocr.ts) | Run Tesseract.js in browser workers. Search a scan, highlight text or [export a searchable PDF](docs/reading.md#export-a-searchable-pdf). |

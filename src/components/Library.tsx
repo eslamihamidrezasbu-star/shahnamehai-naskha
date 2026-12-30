@@ -38,12 +38,15 @@ import { InstallApp, useOnline } from "./OfflineApp";
 import LibraryBackup from "./LibraryBackup";
 import { droppedBooks, type ImportItem } from "@/lib/client/importBooks";
 import { compareSeries, keyOf, matches, seriesLabel, type Filters } from "@/lib/client/classification";
-import { BulkClassification, CollectionFilters, EditClassification, editDetails } from "./Collections";
+import { readingStates, BulkClassification, CollectionFilters, EditClassification, editDetails } from "./Collections";
 import Sources, { useSources } from "./Sources";
 import CloudDialog from "./CloudDialog";
 import { cloudCode, basePath, readerPath, isStatic, listBooks, deleteBook, navigate, normalizeKey, patchBook, libraryKey } from "@/lib/client/api";
 import { ensureFonts } from "@/lib/client/fonts";
 import { loadLinen } from "@/lib/client/binding";
+import Duplicates from "./Duplicates";
+import Metadata from "./Metadata";
+import Publication from "./Publication";
 import { shelfCover } from "@/lib/client/coverArt";
 import { COVER_COLORS } from "@/lib/client/textures";
 import type { ShelfScene } from "@/lib/three/ShelfScene";
@@ -75,11 +78,20 @@ export default function Library() {
   const [selected, setSelected] = useState<string | null>(null);
   const [sort, setSort] = useState<keyof typeof SORTS>("recent");
   const [query, setQuery] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "notes" | "info" | "sync" | "backup" | "edit" | "delete" | "collections" | "sources" | "bulk">(null);
+  const [panel, setPanel] = useState<null | "notes" | "info" | "sync" | "backup" | "edit" | "delete" | "collections" | "sources" | "metadata" | "duplicates" | "bulk">(null);
   const sources = useSources();
+  const [dirtyEdit, setDirtyEdit] = useState(false);
   const [filters, setFilters] = useState<Filters>({});
   const [bulkIds, setBulkIds] = useState<string[]>([]);
-  const filterText = Object.values(filters).filter(Boolean).join(" · ");
+  const filterText = filters.name || [filters.collections, filters.series, filters.genres, filters.tags,
+    filters.reading && tr(readingStates[filters.reading]), filters.days && tr("Добавлены за дни") + " · " + filters.days]
+    .filter(Boolean).join(" · ");
+  const [clock, setClock] = useState(0);
+  useEffect(() => {
+    if (!filters.days) return;
+    const timer = setInterval(() => setClock(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, [filters.days]);
   const [syncInput, setSyncInput] = useState("");
   const online = useOnline();
   const [cloud, setCloud] = useState(false);
@@ -185,7 +197,7 @@ export default function Library() {
       (!q || matches(b, {}, q)));
   }, [books, query, activeScope]);
   const visible = useMemo(() => {
-    const list = searched.filter(b => matches(b, filters, ""));
+    const list = searched.filter(b => matches(b, filters, "", clock || undefined));
     return list.sort((a, b) => {
       if (sort === "series") return compareSeries(a, b, language);
       if (sort === "title") return a.title.localeCompare(b.title, language);
@@ -193,7 +205,7 @@ export default function Library() {
       if (sort === "added") return b.createdAt.localeCompare(a.createdAt);
       return (b.lastOpenedAt ?? b.createdAt).localeCompare(a.lastOpenedAt ?? a.createdAt);
     });
-  }, [searched, filters, sort, language]);
+  }, [searched, filters, sort, language, clock]);
 
   const current = visible.find((b) => b.id === selected) ?? visible[0] ?? null;
   const index = current ? visible.indexOf(current) : -1;
@@ -540,7 +552,7 @@ export default function Library() {
                 </span>
               </button>
               <button className="icon-btn" aria-label={tr("Изменить") + " · " + b.title}
-                onClick={() => { setSelected(b.id); setPanel("edit"); }}><Pencil size={17} /></button>
+                onClick={() => { setSelected(b.id); setDirtyEdit(false); setPanel("edit"); }}><Pencil size={17} /></button>
             </li>
           ))}
           {visible.length > listLimit && <li className="text-center">
@@ -581,7 +593,7 @@ export default function Library() {
         <footer
           inert={opening} className="shelf-actions shelf-buttons"
         >
-          <button className="icon-btn" onClick={() => setPanel("edit")} aria-label={tr("Изменить обложку и название")} title={tr("Изменить")}>
+          <button className="icon-btn" onClick={() => { setDirtyEdit(false); setPanel("edit"); }} aria-label={tr("Изменить обложку и название")} title={tr("Изменить")}>
             <Pencil size={18} />
           </button>
           <button className="binding-button" onClick={() => open(current.id)}>
@@ -612,7 +624,9 @@ export default function Library() {
               : <><FolderSync size={16} />{tr("Источники")}</>}</button>)}
         </div>
         {panel === "sources" ? <Sources sources={sources} start={startImport} /> :
-          <CollectionFilters books={searched} current={filters} organize={organize} apply={next => {
+          <CollectionFilters books={searched} library={books ?? []} manage={() => setPanel("duplicates")} current={filters} organize={organize} apply={next => {
+            setClock(Date.now());
+            if (next.name) { setScope(null); setQuery(null); }
             setFilters(next);
             if (next.series) setSort("series");
             setSelected(null);
@@ -651,11 +665,17 @@ export default function Library() {
           <InstallApp />
         </Modal>
       )}
+      {panel === "duplicates" && <Duplicates books={books ?? []} archived={archived} refresh={refresh}
+        close={() => setPanel("collections")} />}
+      {panel === "metadata" && current && <Metadata key={current.id} book={current} refresh={refresh}
+        close={() => setPanel("edit")} />}
       {panel === "edit" && current && (
         <Modal title={tr("Переплёт")} onClose={() => setPanel(null)}>
-          <form action={saveEdit} className="space-y-3">
+          <button className="btn-ghost mb-3 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => setPanel("metadata")}>{tr("Заполнить метаданные")}</button>
+          <form onChange={() => setDirtyEdit(true)} action={saveEdit} className="space-y-3">
             <input name="title" className="field" defaultValue={current.title} placeholder={tr("Название")} required maxLength={240} />
             <input name="author" className="field" defaultValue={current.author} placeholder={tr("Автор")} maxLength={120} />
+            <Publication details={current} />
             <EditClassification book={current} books={books ?? []} />
             <fieldset className="flex flex-wrap gap-2 py-2">
               {COVER_COLORS.map((c) => (

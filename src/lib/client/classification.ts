@@ -1,9 +1,13 @@
 import type { BookMeta, Classification } from "../types";
 
-export type BookDetails = Classification & Partial<Pick<BookMeta, "title" | "author">>;
+export type BookDetails = Classification & Partial<Pick<BookMeta, "title" | "author" | "publication">>;
 export const fields = ["collections", "series", "genres", "tags"] as const;
 export type Field = typeof fields[number];
-export type Filters = Partial<Record<Field, string>>;
+export type Filters = Partial<Record<Field, string>> & {
+  reading?: "unread" | "reading" | "finished" | "";
+  days?: string;
+  name?: string;
+};
 
 export const keyOf = (s: string) => s.trim().normalize().toLowerCase();
 
@@ -47,9 +51,14 @@ export function facets(books: Classification[], field: Field, language: string) 
   return [...counts.values()].sort((a,b) => collator.compare(a.name, b.name));
 }
 
-export function matches(b: BookMeta, filters: Filters, query: string) {
+export function matches(b: BookMeta, filters: Filters, query: string, now = Date.now()) {
+  if (filters.reading) {
+    const state = !b.lastOpenedAt ? "unread" : b.lastPage >= b.pageCount ? "finished" : "reading";
+    if (filters.reading !== state) return false;
+  }
+  if (filters.days && Date.parse(b.createdAt) < now - Number(filters.days) * 86400000) return false;
   if (!fields.every(f => !filters[f] || values(b, f).some(v => keyOf(v) === keyOf(filters[f]!)))) return false;
-  return !query || keyOf([b.title, b.author, ...fields.flatMap(f => values(b, f))].join(" ")).includes(query);
+  return !query || keyOf([b.title, b.author, b.publication?.isbn, b.publication?.publisher, ...fields.flatMap(f => values(b, f))].join(" ")).includes(query);
 }
 
 export function compareSeries(a: BookMeta, b: BookMeta, language: string) {

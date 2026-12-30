@@ -15,6 +15,12 @@
 
 Use HTTPS or localhost for sync and backups. Without Web Crypto, Bookworm falls back to browser-only storage. See [How the storage layers fit together](architecture.md#storage-and-sync) for the differences between local copies and remote records.
 
+## Catalog connections and privacy
+
+- **Linked folders.** Bookworm keeps directory handles and scan records in the browser. Disconnecting a folder removes its link and scan records. Imported books stay on the device.
+- **OPDS.** Bookworm saves the catalog address. Enter login details in the separate fields. Basic authentication is available over HTTPS or loopback, and Bookworm sends the authorization header only to the original origin. Linked downloads and covers can come from other hosts.
+- **Open Library.** Searching sends the text in the search box to `openlibrary.org`. Selecting a result can request edition and work records there and an image from `covers.openlibrary.org`. The lookup sends no book file or annotations.
+
 ## Why Bookworm keeps files local
 
 To put a bookmark back on page 42, Bookworm only needs to identify the file and remember the page. Your browser computes a SHA-256 fingerprint when you add the book. Two devices can match their copies without uploading the book.
@@ -55,6 +61,8 @@ Use **Library backup** in the shelf toolbar on HTTPS or localhost. This includes
 1. Choose **Back up**, enter a password of at least eight characters twice and select **Download archive**. Keep the resulting `.bookworm` file and the password separately. There is no password recovery.
 2. In the destination library choose **Restore**, select the archive and enter its password. **Verify archive** checks the complete file before any library changes. Review the book and annotation counts and decide whether to apply the saved settings.
 3. Choose **Restore library**. New books recover their original files, shelves, titles, authors, binding colors, progress, bookmarks, drawings, notes, deleted marks and saved history. The settings option restores shared preferences, shelf lighting and new books’ reading and focus settings.
+
+For newly restored books, the archive restores publication details, saved cover thumbnails and up to five Open Library changes. Reconnect sources and recreate smart shelf rules in the destination browser. Dismissed duplicate suggestions can appear again.
 
 Matching files keep their current metadata, progress and edits. Restore adds missing annotations and history, counts conflicting marks and leaves the current versions in place. If storage or connectivity runs out, completed books remain available. Run restore again to finish. Allow space for the archive and keep the tab open. Each book can have up to 64 MiB of archive metadata, including its annotations and history.
 

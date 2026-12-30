@@ -182,7 +182,7 @@ export default function Reader({ id }: { id: string }) {
       await pages.init(data.book.id, digest.current);
       await pages.getWords(data.book.lastPage);
       if (dead || !host.current) return;
-      const cover = await rememberCover(data.book.id, doc);
+      const cover = await rememberCover(data.book.id, doc, data.book.coverJpeg);
       if (dead || !host.current) return;
       engine = new BookScene(
         host.current,
