@@ -103,6 +103,7 @@ These shortcuts apply to the 3D reader when the page has focus. The [book map](#
 | Pen, pencil, eraser | P, G, E |
 | Note or bookmark | N or B |
 | Single page or reflowed text | D or T |
+| Fit the whole page to the screen in focus mode | W |
 | Pin the current page or peek at the pin | F or hold Q |
 | Return after a jump | R |
 | Zoom in, zoom out, reset | +, −, 0 |
@@ -193,7 +194,7 @@ Dense layouts and low-contrast scans can fool the detector. Use **+**, **−** o
 
 ### Focus mode
 
-Choose **Single page** or press **D** to read one page at a time with the original layout. Scroll with **↑ / ↓**, turn one page with **← / →**, zoom with **+ / −** and reset the scale with **0**. **Esc** returns to the spread containing the current page. Each book remembers its zoom and scroll position in this browser.
+Choose **Single page** or press **D** to read one page at a time with the original layout. Scroll with **↑ / ↓**, turn one page with **← / →**, zoom with **+ / −** (30% to 400%) and reset the scale with **0**. Press **W** or select **Fit the screen** to show the whole page. The page stays fitted when you resize the window or hide the controls. Press **+**, **−** or **0** to turn fitting off. **Esc** returns to the spread containing the current page. Each book remembers its zoom, fit setting and scroll position in this browser.
 
 Press **N** and tap the page to write a note. Tap an existing note to edit or delete it. Highlights, underlines, drawings, the eraser and undo history are shared with the 3D book. Press **V** to return to the hand tool.
 

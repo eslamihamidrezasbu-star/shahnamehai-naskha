@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, ChevronLeft, ChevronRight, Minus, Plus } from "lucide-react";
+import { BookOpen, ChevronLeft, ChevronRight, Minus, Plus, Shrink } from "lucide-react";
 import { useLanguage } from "@/lib/client/i18n";
 import type { PageStore } from "@/lib/client/pageStore";
 import type { Tool } from "@/lib/three/BookScene";
@@ -17,12 +17,17 @@ interface Position {
   top: number;
   left: number;
   width?: number;
+  /** "Fit the screen": the whole page is visible and the zoom follows the window size. */
+  fit?: boolean;
 }
+
+// Zoom is the page width as a share of the viewport width.
+const MIN_ZOOM = .3, MAX_ZOOM = 4;
 
 function preferences(key: string): Position {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "{}");
-    if (Number.isFinite(value.zoom) && value.zoom >= .5 && value.zoom <= 4 &&
+    if (Number.isFinite(value.zoom) && value.zoom >= .1 && value.zoom <= MAX_ZOOM &&
         Number.isFinite(value.top) && Number.isFinite(value.left)) return value;
   } catch { /* Storage is optional. */ }
   return { zoom: 1, top: 0, left: 0, page: 0 };
@@ -46,13 +51,19 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
   const { tr } = useLanguage();
   const key = "bookworm.sheet." + bookKey;
   const [initial] = useState(() => preferences(key));
-  const [zoom, setZoom] = useState(initial.zoom);
+  const [chosen, setZoom] = useState(initial.zoom);
+  const [fit, setFit] = useState(initial.fit === true);
+  const [fitZoom, setFitZoom] = useState(initial.zoom);
+  const zoom = fit ? fitZoom : chosen;
   const [visible, setVisible] = useState(true);
   const dialog = useRef<HTMLDialogElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const position = useRef(initial);
   const target = useRef<Annotation | null>(null);
-  const adjust = (factor: number) => setZoom(z => factor ? Math.max(.5, Math.min(4, z * factor)) : 1);
+  const adjust = (factor: number) => {
+    setFit(false);
+    setZoom(factor ? Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom * factor)) : 1);
+  };
   const turn = (direction: number) => onPage(Math.min(store.count, Math.max(1, page + direction)));
   const toggle = () => setVisible(v => !v);
   const dismiss = () => editor ? onCancelNote() : onClose();
@@ -66,11 +77,25 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
     if (!editor) viewport.current!.focus({ preventScroll: true });
   }, [editor, visible]);
 
+  // Zoom at which the whole page fits the viewport. Fit mode follows it when the window or the controls change.
+  useLayoutEffect(() => {
+    const el = viewport.current!;
+    const measure = () => {
+      if (!el.clientWidth || !el.clientHeight) return;
+      const z = Math.floor(el.clientHeight * store.W / (el.clientWidth * store.H) * 98) / 100;
+      setFitZoom(Math.max(.1, Math.min(MAX_ZOOM, z)));
+    };
+    measure();
+    const resize = new ResizeObserver(measure);
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, [store, visible]);
+
   // Reserve the page dimensions while rendering. Repainting ink never resets the viewport.
   useLayoutEffect(() => {
     const el = viewport.current!;
     const save = () => {
-      position.current = { zoom, page, top: el.scrollTop, left: el.scrollLeft, width: el.clientWidth };
+      position.current = { zoom, page, top: el.scrollTop, left: el.scrollLeft, width: el.clientWidth, fit };
       try { localStorage.setItem(key, JSON.stringify(position.current)); } catch { /* Session only */ }
     };
     const restore = () => {
@@ -91,7 +116,7 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
       resize.disconnect();
       el.removeEventListener("scroll", save);
     };
-  }, [zoom, page, key]);
+  }, [zoom, page, key, fit]);
 
   function reveal(mark: Annotation) {
     const el = viewport.current!;
@@ -118,6 +143,7 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
       else if (e.key === "+" || e.key === "=") adjust(1.25);
       else if (e.key === "-") adjust(.8);
       else if (e.key === "0") adjust(0);
+      else if (e.code === "KeyW" && !e.repeat) setFit(f => !f);
       else if (e.code === "KeyI" && !e.repeat) toggle();
       else if (e.code === "KeyD" && !e.repeat) onClose();
       else if (shortcut) { setVisible(true); onTool(shortcut); }
@@ -136,9 +162,11 @@ export default function SinglePage({ store, bookKey, page, onPage, onClose, tool
           <span aria-live="polite" className="whitespace-nowrap">{page} / {store.count}</span>
           <button className="icon-btn" disabled={page === store.count} aria-label={tr("Вперёд")} onClick={() => turn(1)}><ChevronRight size={18}/></button>
           <span className="mx-2 hidden h-4 border-l border-white/20 sm:block" />
-          <button className="icon-btn" disabled={zoom <= .5} aria-label={tr("Уменьшить")} onClick={() => adjust(.8)}><Minus size={17}/></button>
+          <button className="icon-btn" disabled={zoom <= MIN_ZOOM} aria-label={tr("Уменьшить")} onClick={() => adjust(.8)}><Minus size={17}/></button>
           <button className="min-w-10 cursor-pointer text-[#ebd4a1]" aria-label={tr("Сбросить масштаб")} onClick={() => adjust(0)}>{Math.round(zoom * 100)}%</button>
-          <button className="icon-btn" disabled={zoom >= 4} aria-label={tr("Приблизить")} onClick={() => adjust(1.25)}><Plus size={17}/></button>
+          <button className="icon-btn" disabled={zoom >= MAX_ZOOM} aria-label={tr("Приблизить")} onClick={() => adjust(1.25)}><Plus size={17}/></button>
+          <button className="icon-btn" data-on={fit} aria-pressed={fit} aria-label={tr("Вписать страницу")}
+            title={tr("Вписать страницу (W)")} onClick={() => setFit(f => !f)}><Shrink size={17}/></button>
         </div>
         <div className="flex flex-col items-center max-[959px]:absolute max-[959px]:bottom-1 max-[959px]:left-1/2 max-[959px]:-translate-x-1/2">
           {toolbar}
