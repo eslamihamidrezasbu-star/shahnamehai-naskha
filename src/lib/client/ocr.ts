@@ -1,3 +1,4 @@
+import { trackScan } from "./backgroundScans";
 import type { Worker } from "tesseract.js";
 import type { Word } from "./pdf";
 import type { PageStore } from "./pageStore";
@@ -32,13 +33,16 @@ async function start(language: ScanLanguage) {
 // Reuse one worker for the batch, only starting it for a page without text.
 export class ScanReader {
   private worker?: Promise<Worker>;
+  private inFlight?: ReturnType<Worker["recognize"]>;
   constructor(private language: ScanLanguage) {}
 
   async read(canvas: HTMLCanvasElement, signal: AbortSignal) {
     const worker = await (this.worker ??= start(this.language));
     signal.throwIfAborted();
     // TSV omits per-character alternatives and nested layout objects.
-    const { data } = await worker.recognize(canvas, {}, { text: false, tsv: true });
+    this.inFlight = worker.recognize(canvas, {}, { text: false, tsv: true });
+    const { data } = await this.inFlight;
+    signal.throwIfAborted();
     if (data.tsv == null) throw new Error("Missing OCR output");
     const words: Word[] = [];
     let line = 0;
@@ -57,7 +61,13 @@ export class ScanReader {
   }
 
   close() {
-    void this.worker?.then(worker => worker.terminate(), () => {});
+    // Tesseract encodes the canvas asynchronously before calling postMessage.
+    // Let this page settle before terminating the worker on cancellation.
+    const worker = this.worker;
+    this.worker = undefined;
+    if (!worker) return;
+    const terminate = () => worker.then(w => w.terminate(), () => {});
+    void (this.inFlight ? this.inFlight.then(terminate, terminate) : terminate());
   }
 }
 
@@ -122,6 +132,7 @@ export class BookScan {
     job.signal.addEventListener("abort", release, { once: true });
     let next = 0, completed = 0, found = 0;
     this.publish({ status: "running", completed, total, found });
+    trackScan(store, pages);
     try {
       await Promise.all(readers.map(async reader => {
         while (!job.signal.aborted && next < total) {

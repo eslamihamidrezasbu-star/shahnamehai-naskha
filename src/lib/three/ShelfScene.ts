@@ -85,9 +85,9 @@ export class ShelfScene {
   constructor(
     private host: HTMLElement,
     private onSelect: (id: string) => void,
-    private onOpen: (id: string) => void,
+    private onOpen: (id: string, canvas: HTMLCanvasElement, lit: boolean) => void,
     private onSample: () => void,
-    private onOpening: () => void,
+    private onOpening: (id: string) => void,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio, 1.25), 2));
@@ -330,7 +330,7 @@ export class ShelfScene {
     if (b && !b.id) return this.onSample();
     if (b && !this.opening) {
       this.opening = .001;
-      this.onOpening();
+      this.onOpening(b.id);
       this.wake();
     }
   }
@@ -455,9 +455,8 @@ export class ShelfScene {
     this.last = now;
     const k = reduced ? 1 : 1 - Math.exp(-dt * 12);
     this.travel = Math.min(1, this.travel + dt / .76);
-    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .82);
+    if (this.opening && this.travel >= .88) this.opening = Math.min(1, this.opening + dt / .85);
     const o = smoothstep(this.opening, .02, 1);
-    const reveal = smoothstep(this.opening, .24, 1);
     if (reduced || this.inspecting) this.gaze.set(0, 0);
     else this.gaze.lerp(this.pointer, k);
     const light = Number(this.lampOn);
@@ -513,11 +512,12 @@ export class ShelfScene {
       const y = height / 2 + .002 + lift * .063 + b.peek * lerp(.018, .045, face);
       const x = b.x + this.pull * .18 + (active ? 0 : Math.sign(i - this.index) * (edge + 1) * focus);
       b.group.scale.set(scale, scale, 1);
-      b.group.position.set(x + open * .38, lerp(y + open * .064, .92, inspect), lerp(z + open * .84, .84, inspect));
+      b.group.position.set(x, lerp(y + open * .064, .92, inspect), lerp(z + open * .84, .84, inspect));
       const pitch = -face * (.018 + this.gaze.y * .10) * (1 - open) - open * .12;
       b.group.rotation.set(lerp(pitch, this.rotation.y, inspect),
         yaw, lift * Math.sign(b.x) * .033);
-      b.hinge.rotation.y = active ? -reveal * 2.63 - b.peek * .085 * (1 - open) : 0;
+      // Lift the closed book. The reader opens the cover once the desk is ready.
+      b.hinge.rotation.y = active ? -b.peek * .085 * (1 - open) : 0;
 
       // Keep the contact patch on the wood while the book lifts away from it.
       b.shadow.position.set(x + .021, 0, z - .035 - lift * .32);
@@ -550,12 +550,9 @@ export class ShelfScene {
     this.camera.position.set(this.gaze.x * .16 * (1 - o), lerp(center + .35 - o * .24, .92, focus),
       lerp(d + .42 - o * .19, inspectD + .84, focus));
     this.camera.lookAt(0, lerp(center, .92 - inspectD * tan * .055, focus), lerp(.42, .84, focus));
-    if (this.opening && !reduced) {
-      this.renderer.domElement.style.opacity = String(1 - smoothstep(this.opening, .81, 1));
-    }
     this.renderer.render(this.scene, this.camera);
     if (this.opening === 1) {
-      if (!this.opened) this.onOpen(sel.id);
+      if (!this.opened) this.onOpen(sel.id, this.renderer.domElement, this.lampOn);
       this.opened = true;
     } else if (moving) this.wake();
   };

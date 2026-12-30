@@ -118,7 +118,7 @@ export class PageStore {
   maxAnisotropy = 8;
 
   constructor(
-    private doc: BookDocument,
+    readonly doc: BookDocument,
     private meta: { title: string; author: string },
     private paper: Settings["paper"],
   ) {
@@ -139,6 +139,8 @@ export class PageStore {
     }
     await Promise.all([...this.pinned].map(n => this.getWords(n)));
   }
+
+  get identity() { return { id: this.bookId, hash: this.bookHash, title: this.meta.title }; }
 
   async init(id: string, hash: string) {
     if (this.canScan) {
@@ -776,12 +778,22 @@ export class PageStore {
     return readable;
   }
 
-  dispose() {
-    this.disposed = true;
-    this.scans.stop();
+  releaseGraphics() {
+    this.queue = [];
+    this.pinned.clear();
+    this.annotations = [];
+    this.flash = this.draft = null;
+    this.lining = this.previewSource = undefined;
     this.entries.forEach((e) => e.texture.dispose());
     this.entries.clear();
     this.thumbnails.clear();
+  }
+
+  dispose() {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.scans.stop();
+    this.releaseGraphics();
     void this.doc.pdf?.loadingTask.destroy();
   }
 }
