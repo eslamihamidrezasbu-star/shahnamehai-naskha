@@ -130,7 +130,37 @@ try {
     await new Promise((ok, fail) => { tx.oncomplete = ok; tx.onabort = fail; });
     db.close();
   });
+  await source.reload();
+  await button(source, "List view").click();
+  await button(source, "Edit · A").click();
+  await source.getByRole("button", { name: /^Book formats/ }).click();
+  const dialog = source.getByRole("dialog");
+  await dialog.getByText("Link a book from the shelf").click();
+  await dialog.getByRole("button", { name: /^B .*TXT/ }).click();
+  await dialog.getByRole("radio", { name: /^TXT/, checked: true }).waitFor();
   const original = await snapshot(source);
+  assert.deepEqual(original.books[0].linkedHashes, [original.books[1].sha256]);
+  assert.equal(original.books[0].preferredHash, original.books[1].sha256);
+  await dialog.locator("input[type=file]").setInputFiles({ ...text, buffer: Buffer.from("New text") });
+  await dialog.getByText("This format is already on the book card.").waitFor();
+  assert.equal((await snapshot(source)).books.length, 2);
+  await source.keyboard.press("Escape");
+  assert.equal(await source.locator("li .text-lg").count(), 1);
+  await source.locator("li .text-lg").click();
+  await source.waitForURL("**/read/?id=" + original.books[1].id);
+  await source.goto(base);
+  await button(source, "Book formats").click();
+  await dialog.getByRole("radio", { name: /^CBZ/ }).click();
+  await dialog.getByRole("radio", { name: /^CBZ/, checked: true }).waitFor();
+  await source.keyboard.press("Escape");
+  await source.getByRole("button", { name: /^(Open book|Continue reading)$/ }).click();
+  await source.waitForURL("**/read/?id=" + original.books[0].id);
+  await source.goto(base);
+  await button(source, "Book formats").click();
+  await dialog.getByRole("radio", { name: /^TXT/ }).click();
+  await dialog.getByRole("radio", { name: /^TXT/, checked: true }).waitFor();
+  await source.keyboard.press("Escape");
+  console.log("Linked formats, rejected duplicate and opened each file");
   await source.setViewportSize({ width: 320, height: 640 });
   await source.locator(".case-toggle").waitFor();
   assert.ok(await source.locator(".library-tools").evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -162,7 +192,7 @@ try {
     assert.equal(after.books.length, 2);
     assert.equal(after.books[0].lastPage, 2);
     assert.equal(after.books[0].shelf, "Scans");
-    for (const key of ["collections", "series", "seriesIndex", "genres", "tags", "publication", "catalogHistory"])
+    for (const key of ["collections", "series", "seriesIndex", "genres", "tags", "publication", "catalogHistory", "format", "preferredHash", "linkedHashes"])
       assert.deepEqual(after.books[0][key], original.books[0][key]);
     assert.equal(after.prefs.scanBackground, "#c4ead2");
     assert.equal(after.marks.length, 1);
@@ -171,5 +201,77 @@ try {
     assert.equal(after.history[0].data.text, "Past note");
   }
   console.log("Encrypted export, wrong password, restore and repeat restore passed");
+  await button(dest, "Book formats").click();
+  await button(dest, "Detach TXT").click();
+  await button(dest, "Detach TXT").waitFor({ state: "detached" });
+  await dest.keyboard.press("Escape");
+  await button(dest, "List view").click();
+  assert.equal(await dest.locator("li .text-lg").count(), 2);
+  const separated = await snapshot(dest);
+  assert.equal(separated.books[0].lastPage, 2);
+  assert.equal(separated.marks.length, 1);
+  assert.equal(separated.books[0].preferredHash, undefined);
+  await button(dest, "Edit · A").click();
+  await dest.getByRole("button", { name: /^Book formats/ }).click();
+  const fb2 = "<FictionBook><body><section><p>One chapter</p></section></body></FictionBook>";
+  await dest.getByRole("dialog").locator("input[type=file]").setInputFiles({
+    name: "Other.fb2", mimeType: "application/xml", buffer: Buffer.from(fb2),
+  });
+  await dest.getByRole("radio", { name: /^FB2/, checked: true }).waitFor();
+  await dest.setViewportSize({ width: 320, height: 640 });
+  assert.ok(await dest.getByRole("dialog").evaluate(el => el.scrollWidth <= el.clientWidth));
+  console.log("Detached, added local FB2 and verified narrow layout");
+
+  const catalog = await profile();
+  let feeds = 0;
+  await catalog.route("https://books.test/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    const headers = { "access-control-allow-origin": "*" };
+    if (path === "/feed") {
+      feeds++;
+      return route.fulfill({ headers, json: { publications: [{
+        metadata: { title: "Dawn", identifier: "urn:sample:one" },
+        links: ["fb2", "txt"].map(ext => ({ rel: "http://opds-spec.org/acquisition", href: "/book." + ext + "?v=" + feeds })),
+      }] } });
+    }
+    if (path === "/book.txt") assert.ok(route.request().url().endsWith("?v=2"));
+    return route.fulfill({ headers, body: path === "/book.fb2" ? fb2 : "Second format" });
+  });
+  await button(catalog, "Sources").click();
+  await catalog.getByLabel("Catalog URL").fill("https://books.test/feed");
+  await button(catalog, "Connect").click();
+  await catalog.getByRole("checkbox").click();
+  await button(catalog, "Add · 1").click();
+  await button(catalog, "Edit cover and title").click();
+  await catalog.getByRole("button", { name: /^Book formats/ }).click();
+  await button(catalog, "Add TXT").click();
+  await catalog.getByRole("radio", { name: /^TXT/, checked: true }).waitFor();
+  assert.equal(feeds, 2);
+  assert.equal((await snapshot(catalog)).books.length, 2);
+  console.log("Loaded an alternative OPDS format with a refreshed download URL");
+  const calibre = await profile();
+  await calibre.evaluate(async contents => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle("Calibre", { create: true });
+    const dir = await folder.getDirectoryHandle("Dawn", { create: true });
+    for (const [name, data] of Object.entries(contents)) {
+      const file = await dir.getFileHandle(name, { create: true });
+      const stream = await file.createWritable();
+      await stream.write(data);
+      await stream.close();
+    }
+    window.showDirectoryPicker = async () => folder;
+  }, { "metadata.opf": "<package><metadata><title>Dawn</title></metadata></package>",
+    "Dawn.fb2": fb2, "Dawn.txt": "Calibre sample" });
+  await button(calibre, "Sources").click();
+  await button(calibre, "Calibre folder").click();
+  await calibre.getByRole("checkbox").click();
+  await button(calibre, "Add · 1").click();
+  await button(calibre, "Edit cover and title").click();
+  await calibre.getByRole("button", { name: /^Book formats/ }).click();
+  await calibre.getByRole("button", { name: /^Add TXT/ }).click();
+  await calibre.getByRole("radio", { name: /^TXT/, checked: true }).waitFor();
+  assert.equal((await snapshot(calibre)).books.length, 2);
+  console.log("Linked a second format from a Calibre folder");
   assert.deepEqual(errors, []);
 } finally { await browser.close(); }

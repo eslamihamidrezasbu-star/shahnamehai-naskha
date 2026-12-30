@@ -26,7 +26,21 @@ export interface CatalogChange {
   fields: { key: CatalogField; before: string; after: string }[];
 }
 
+export interface FormatSource {
+  sourceId: string;
+  // Reopen the feed to obtain fresh download links. Never persist Basic credentials.
+  feed?: string;
+  identifier?: string;
+  title?: string;
+  author?: string;
+  choices: { format: string; size?: number; path?: string }[];
+}
+
 export interface BookMeta extends Classification {
+  format?: string;
+  linkedHashes?: string[];
+  preferredHash?: string;
+  formatSource?: FormatSource;
   catalogHistory?: CatalogChange[];
   mergedInto?: string;
   distinctFrom?: string[];

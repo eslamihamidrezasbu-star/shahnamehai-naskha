@@ -85,7 +85,7 @@ export async function saveAnnotation(id: string, mark: Annotation, bases?: strin
   return action;
 }
 
-export async function uploadBook(file: Blob, meta: Classification & Pick<BookMeta, "title"|"author"|"pageCount"|"color"|"shelf" | "sha256" | "publication" | "coverJpeg" | "importedFrom">,
+export async function uploadBook(file: Blob, meta: Classification & Pick<BookMeta, "title"|"author"|"pageCount"|"color"|"shelf" | "sha256" | "publication" | "coverJpeg" | "importedFrom" | "format" | "formatSource">,
   progress: (p: number) => void) {
   const book: BookMeta = { createdAt: new Date().toISOString(), lastPage: 1, lastOpenedAt: null, lastDevice: "",
     ...meta, id: newRevision(), size: file.size, chunkCount: 1 };

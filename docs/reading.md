@@ -45,6 +45,14 @@ Bookworm processes the queue one file at a time and shows progress for the batch
 
 An unreadable file leaves the rest of the queue running. **Stop queue** finishes the current book. **Retry skipped files** retries failed and canceled entries. Keep the tab open until the queue finishes.
 
+## Keep several formats on one card
+
+Choose **Edit cover and title → Book formats** on the shelf or **Edit → Book formats** in list view. Use **Add a file from this device** or **Link a book from the shelf**. A card accepts one file of each format. The first book supplies the title, cover and shelf. Adding a format selects it for reading.
+
+Use the format button next to **Open book** or the file count in list view to switch. Each file keeps its own reading position and annotations. **Detach** returns a file to its own card. Detach the alternatives before deleting the original. Links stay on this device and are included in library backups.
+
+If a linked Calibre folder or OPDS entry offers more formats, choose **Add** next to the format you want. OPDS links are refreshed when you request a file. If a catalog requires a password, import through **Sources** and link the imported book from the shelf. Source connections are local and do not travel with backups.
+
 ## Sources and collections
 
 Open **Sources** in the library toolbar. On small screens, tap the tag icon first. Select a source, choose the books you want and press **Add**. Bookworm checks for duplicates in the [import queue](#import-several-books).

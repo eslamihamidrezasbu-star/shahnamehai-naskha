@@ -167,7 +167,7 @@ async function archive(input: BookSource, blocks: Block[], expected?: string) {
     const names = [...files.keys()].filter(name => imageName.test(name))
       .sort(new Intl.Collator("en", { numeric: true }).compare);
     for (const name of names) blocks.push({ image: picture(name)! });
-    return { title: "", author: "" };
+    return { title: "", author: "", format: "cbz" };
   }
   if (expected === "cbz") invalid();
   const path = elements(await documentAt(container), "rootfile")[0]?.getAttribute("full-path");
@@ -191,7 +191,7 @@ async function archive(input: BookSource, blocks: Block[], expected?: string) {
     const body = elements(chapter, "body")[0] ?? chapter.documentElement;
     content(body, src => picture(relative(file, src)), blocks);
   }
-  return { cover, ...packageDetails(pkg) };
+  return { cover, ...packageDetails(pkg), format: "epub" };
 }
 
 // Storage retains original bytes, including for libraries created before multi-format support.
@@ -203,15 +203,18 @@ export async function openBook(input: BookSource, expected?: string) {
       throw error;
     });
     const info = ((await pdf.getMetadata().catch(() => null))?.info ?? {}) as { Title?: string; Author?: string };
-    return { pdf, title: info.Title?.trim(), author: info.Author, numPages: pdf.numPages };
+    return { pdf, format: "pdf", title: info.Title?.trim(), author: info.Author, numPages: pdf.numPages };
   }
   const blocks: Block[] = [];
+  let format = "txt";
   let meta: BookDetails & { cover?: Picture } = { title: "", author: "" };
   if (head.startsWith("PK\u0003\u0004") || expected === "epub" || expected === "cbz") {
-    meta = await archive(input, blocks, expected);
+    const contents = await archive(input, blocks, expected);
+    format = contents.format;
+    meta = contents;
   } else {
     const text = decode(await input.read(0, input.size));
-    if (/<(?:\w+:)?FictionBook[\s>]/i.test(text)) meta = fb2(text, blocks);
+    if (/<(?:\w+:)?FictionBook[\s>]/i.test(text)) { meta = fb2(text, blocks); format = "fb2"; }
     else {
       if (expected === "fb2" || text.includes("\0")) invalid();
       for (const line of text.split(/\r\n?|\n/)) if (line.trim()) blocks.push({ text: line });
@@ -220,7 +223,7 @@ export async function openBook(input: BookSource, expected?: string) {
   const flow = await paginate(blocks);
   const first = blocks.find(b => !("break" in b));
   const cover = meta.cover ?? (first && "image" in first ? first.image : undefined);
-  return { flow, ...meta, cover, numPages: flow.numPages };
+  return { flow, ...meta, format, cover, numPages: flow.numPages };
 }
 
 export type BookDocument = Awaited<ReturnType<typeof openBook>>;

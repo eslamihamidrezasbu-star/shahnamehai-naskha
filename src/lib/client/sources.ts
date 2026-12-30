@@ -45,6 +45,14 @@ export function pickFolder() {
 
 const rank = (handle: FileSystemFileHandle) => preference.indexOf(handle.name.match(extension)![1].toLowerCase());
 
+export async function folderFile(source: Folder, path: string) {
+  const names = path.split("/");
+  const file = names.pop()!;
+  let dir: FileSystemDirectoryHandle = source.handle;
+  for (const name of names) dir = await dir.getDirectoryHandle(name);
+  return (await dir.getFileHandle(file)).getFile();
+}
+
 async function readDetails(handle: FileSystemFileHandle) {
   const opf = await handle.getFile();
   if (opf.size > 4 * 1024 * 1024) return;
@@ -82,8 +90,14 @@ export async function scanFolder(source: Folder, interactive: boolean, signal: A
       else if (name.toLowerCase() === "cover.jpg") cover = handle as FileSystemFileHandle;
       else if (name.toLowerCase() === "metadata.opf") opf = handle as FileSystemFileHandle;
     }
+    const alternatives: { format: string; path: string; size: number; modified: number }[] = [];
     if (source.kind === "calibre" && opf && files.length > 1) {
       files.sort((a,b) => rank(a) - rank(b));
+      for (const handle of files) {
+        const file = await handle.getFile();
+        alternatives.push({ format: preference[rank(handle)], path: path + handle.name,
+          size: file.size, modified: file.lastModified });
+      }
       files.length = 1;
     }
     for (const handle of files) {
@@ -99,6 +113,7 @@ export async function scanFolder(source: Folder, interactive: boolean, signal: A
           stamp.push(info ? info.size + "/" + info.lastModified : "-");
         }
       }
+      if (alternatives.length) stamp.push(JSON.stringify(alternatives));
       const fingerprint = stamp.join("|");
       const record = seen.get(name);
       if ((typeof record === "string" ? record : record?.fingerprint) === fingerprint) {
@@ -108,8 +123,9 @@ export async function scanFolder(source: Folder, interactive: boolean, signal: A
       const details = calibre && opf ? await readDetails(opf).catch(() => undefined) : undefined;
       const identifier = details?.publication?.identifier;
       if (identifier) present.add(identifier);
-      items.push({
-        name, details, size: file.size, author: details?.author,
+      const formatSource = alternatives.length ? { sourceId: source.id, identifier, choices: alternatives } : undefined;
+      const item: ImportItem = {
+        name, details, formatSource, size: file.size, author: details?.author,
         sourceId: calibre ? source.id : undefined,
         update: calibre && (!!record || !!identifier && identifiers.has(identifier)),
         cover: calibre && cover ? () => cover.getFile() : undefined,
@@ -121,7 +137,14 @@ export async function scanFolder(source: Folder, interactive: boolean, signal: A
           const value = calibre ? { fingerprint, identifier } : fingerprint;
           await db.put("seen", value, [scope, source.id, name]);
         },
-      });
+      };
+      if (formatSource) {
+        item.formats = alternatives.map(choice => ({
+          ...item, name: choice.path, size: choice.size,
+          load: async () => ({ file: await folderFile(source, choice.path), details }),
+        }));
+      }
+      items.push(item);
     }
   }
   await walk(source.handle, "");

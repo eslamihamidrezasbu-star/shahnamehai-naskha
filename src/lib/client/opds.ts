@@ -179,7 +179,14 @@ function acquisition(pub: Publication, base: string, sourceId: string, access?: 
   }
   const rank = (item: ImportItem) => preference.indexOf(item.name.split(".").pop()!);
   choices.sort((a, b) => rank(a) - rank(b));
-  if (choices.length > 1) return { ...choices[0], formats: choices };
+  if (choices.length > 1) {
+    const formatSource = {
+      sourceId, feed: base, identifier: details.publication?.identifier,
+      title: details.title, author: details.author,
+      choices: choices.map(c => ({ format: c.name.split(".").pop()!, size: c.size })),
+    };
+    return { ...choices[0], formatSource, formats: choices.map(c => ({ ...c, formatSource })) };
+  }
   return choices[0];
 }
 

@@ -13,6 +13,7 @@ export const extension = /\.(pdf|epub|fb2|txt|cbz)$/i;
 export const preference = ["epub", "fb2", "pdf", "cbz", "txt"];
 export type ImportItem = {
   formats?: ImportItem[];
+  formatSource?: BookMeta["formatSource"];
   size?: number;
   details?: BookDetails;
   update?: boolean;
@@ -89,7 +90,7 @@ function publication(details: BookDetails) {
 }
 
 export async function importBook(file: File, known: BookMeta[], shelf: string, progress: (p: number) => void,
-  details: BookDetails = {}, item?: ImportItem) {
+  details: BookDetails = {}, item?: ImportItem, existingFormats?: Set<string>) {
   const format = file.name.match(extension)?.[1].toLowerCase() ?? (file.type === "application/pdf" ? "pdf" : null);
   if (!format) throw new Error(tr("Поддерживаются PDF, EPUB, FB2, TXT и CBZ."));
   if (!file.size) throw new Error(tr("Пустой файл"));
@@ -112,7 +113,8 @@ export async function importBook(file: File, known: BookMeta[], shelf: string, p
     if (sourceId && sameSource && (!oldId || !newId || oldId === newId)) {
       const patch = refreshDetails(match, details, sourceId);
       const restored = !!match.archivedAt;
-      const result = await patchBook(match.id, { ...patch, ...(coverJpeg ? { coverJpeg } : {}),
+      const result = await patchBook(match.id, { ...patch, format: match.format || format,
+        formatSource: item?.formatSource, ...(coverJpeg ? { coverJpeg } : {}),
         ...(restored ? { archivedAt: null } : {}) });
       Object.assign(match, result.book);
       return { book: match, status: restored ? "restored" : "updated" } as const;
@@ -127,6 +129,7 @@ export async function importBook(file: File, known: BookMeta[], shelf: string, p
   if (possibleMatch) await checkSpace(file.size);
   const doc = await openBook(input, format);
   try {
+    if (existingFormats?.has(doc.format)) throw new Error(tr("Этот формат уже есть в карточке."));
     const name = file.name.replace(extension, "").replace(/_+/g, " ").trim() || file.name;
     const meta = doc.title;
     const title = details.title || (meta && meta.length > 2 && !/\\\d{3}|^microsoft|^untitled|\.(docx?|pdf|indd)$/i.test(meta) ? meta : name);
@@ -136,7 +139,8 @@ export async function importBook(file: File, known: BookMeta[], shelf: string, p
     const series = details.series || embedded.series;
     const author = details.author || doc.author || "";
     const seriesIndex = series ? (details.series ? details.seriesIndex : embedded.seriesIndex) : null;
-    const book = await uploadBook(file, { sha256, title, author, pageCount: doc.numPages, color, shelf,
+    const book = await uploadBook(file, { sha256, title, author, format: doc.format,
+      formatSource: item?.formatSource, pageCount: doc.numPages, color, shelf,
       series, seriesIndex, coverJpeg,
       publication: { ...publication(embedded), ...publication(details) },
       importedFrom: sourceId ? baseline(sourceId, { title, author, series, seriesIndex, tags: details.tags, publication: details.publication }) : undefined,

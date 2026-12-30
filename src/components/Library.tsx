@@ -52,6 +52,8 @@ import { COVER_COLORS } from "@/lib/client/textures";
 import type { ShelfScene } from "@/lib/three/ShelfScene";
 import { BookMeta } from "@/lib/types";
 import Modal from "./Modal";
+import Formats from "./Formats";
+import { groupFormats } from "@/lib/client/formats";
 import ServerSyncDialog from "./SyncDialog";
 
 const SyncDialog = isStatic ? CloudDialog : ServerSyncDialog;
@@ -73,12 +75,16 @@ export default function Library() {
   const host = useRef<HTMLDivElement>(null);
   const shelf = useRef<ShelfScene | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [books, setBooks] = useState<BookMeta[] | null>(null);
+  const [records, setRecords] = useState<BookMeta[] | null>(null);
+  const groups = useMemo(() => groupFormats(records ?? []), [records]);
+  const books = records ? groups.cards : null;
+  const files = useRef(groups.selected);
+  useEffect(() => { files.current = groups.selected; }, [groups]);
   const [archived, setArchived] = useState<BookMeta[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [sort, setSort] = useState<keyof typeof SORTS>("recent");
   const [query, setQuery] = useState<string | null>(null);
-  const [panel, setPanel] = useState<null | "notes" | "info" | "sync" | "backup" | "edit" | "delete" | "collections" | "sources" | "metadata" | "duplicates" | "bulk">(null);
+  const [panel, setPanel] = useState<null | "notes" | "info" | "sync" | "backup" | "edit" | "delete" | "collections" | "sources" | "metadata" | "formats" | "duplicates" | "bulk">(null);
   const sources = useSources();
   const [dirtyEdit, setDirtyEdit] = useState(false);
   const [filters, setFilters] = useState<Filters>({});
@@ -130,7 +136,7 @@ export default function Library() {
       if (sequence !== request.current) return;
       setArchived(all.filter(b => b.archivedAt));
       const list = all.filter(b => !b.archivedAt);
-      setBooks((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
+      setRecords((prev) => (JSON.stringify(prev) === JSON.stringify(list) ? prev : list));
       setView(prev => prev ?? (list.length > 16 ? "case" : "book"));
     } catch (e) {
       if (sequence === request.current) setError((e as Error).message);
@@ -207,7 +213,13 @@ export default function Library() {
     });
   }, [searched, filters, sort, language, clock]);
 
-  const current = visible.find((b) => b.id === selected) ?? visible[0] ?? null;
+  const selectedId = groups.owner.get(selected ?? "") ?? selected;
+  const current = visible.find(b => b.id === selectedId) ?? visible[0] ?? null;
+  // Changing format can move a card out of the active reading-progress filter.
+  const formatCard = panel === "formats" && groups.cards.find(b => b.id === selectedId);
+  if (panel === "formats" && !formatCard) setPanel(null);
+  const members = current ? groups.members.get(current.id)! : [];
+  const activeFormat = current && groups.selected.get(current.id)?.format?.toUpperCase();
   const index = current ? visible.indexOf(current) : -1;
   const inspecting = !caseView && inspection !== null && inspection === (current?.id ?? "") && (empty || !listView);
 
@@ -219,7 +231,7 @@ export default function Library() {
         shelf.current = new mod.ShelfScene(
           host.current,
           (id) => setSelected(id),
-          (id) => navigate(router, readerPath(id)),
+          (id) => navigate(router, readerPath(files.current.get(id)?.id ?? id)),
           () => fileInput.current?.click(),
           () => setOpening(true),
         );
@@ -264,7 +276,7 @@ export default function Library() {
   const open = useCallback(
     (id: string) => {
       if (!listView && id === current?.id && shelf.current) shelf.current.openSelected();
-      else navigate(router, readerPath(id));
+      else navigate(router, readerPath(files.current.get(id)?.id ?? id));
     },
     [listView, current?.id, router],
   );
@@ -481,7 +493,7 @@ export default function Library() {
       {!caseView && !inspecting && !listView && current && (
         <div key={current.id} className="shelf-caption" aria-live="polite">
           <h1 title={current.title}>{current.title}</h1>
-          <p>{[current.shelf, current.author, seriesLabel(current), tr("{0} стр.", current.pageCount), progress(current) ? tr("прочитано {0}%", progress(current)) : tr("новая")].filter(Boolean).join("  ·  ")}</p>
+          <p>{[members.length > 1 && activeFormat, current.shelf, current.author, seriesLabel(current), tr("{0} стр.", current.pageCount), progress(current) ? tr("прочитано {0}%", progress(current)) : tr("новая")].filter(Boolean).join("  ·  ")}</p>
           {progress(current) > 0 && <div className="shelf-progress" aria-hidden="true">
             <span style={{ width: Math.min(100, progress(current)) + "%" }} />
           </div>}
@@ -541,7 +553,7 @@ export default function Library() {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-['Playfair_Display'] text-lg">{b.title}</span>
                   <span className="block truncate text-sm text-white/45">
-                    {[b.author, seriesLabel(b), tr("{0} стр.", b.pageCount)].filter(Boolean).join(" · ")}
+                    {[groups.members.get(b.id)!.length > 1 && groups.selected.get(b.id)?.format?.toUpperCase(), b.author, seriesLabel(b), tr("{0} стр.", b.pageCount)].filter(Boolean).join(" · ")}
                   </span>
                   <span className="block truncate text-xs text-[#ebd4a1]">
                     {[...(b.collections ?? []), ...(b.genres ?? []), ...(b.tags ?? []).map(t => "#" + t)].join(" · ")}
@@ -551,6 +563,8 @@ export default function Library() {
                   </span>
                 </span>
               </button>
+              {groups.members.get(b.id)!.length > 1 && <button className="btn-ghost" aria-label={tr("Форматы книги") + " · " + b.title}
+                onClick={() => { setSelected(b.id); setPanel("formats"); }}>{groups.members.get(b.id)!.length}×</button>}
               <button className="icon-btn" aria-label={tr("Изменить") + " · " + b.title}
                 onClick={() => { setSelected(b.id); setDirtyEdit(false); setPanel("edit"); }}><Pencil size={17} /></button>
             </li>
@@ -599,9 +613,11 @@ export default function Library() {
           <button className="binding-button" onClick={() => open(current.id)}>
             <BookOpen size={18} /> {current.lastOpenedAt ? tr("Продолжить чтение") : tr("Открыть книгу")}
           </button>
+          {members.length > 1 ? <button className="btn-ghost" aria-label={tr("Форматы книги")}
+            onClick={() => { setSelected(current.id); setPanel("formats"); }}>{activeFormat} ▾</button> :
           <button className="icon-btn" onClick={() => setPanel("delete")} aria-label={tr("Удалить")} title={tr("Удалить")}>
             <Trash2 size={18} />
-          </button>
+          </button>}
         </footer>
       )}
 
@@ -636,7 +652,7 @@ export default function Library() {
       {panel === "bulk" && books && <BulkClassification books={books} ids={bulkIds} refresh={refresh}
         close={done => { setPanel(null); if (done) setRevision(r => r + 1); }} />}
       {queue.notice && !panel && <p role="status" className="glass pointer-events-none fixed left-1/2 top-16 z-40 max-w-[90vw] -translate-x-1/2 truncate rounded-full px-4 py-2 text-sm">{queue.notice}</p>}
-      {panel === "backup" && <LibraryBackup last={reminder.last} onExport={reminder.exported} onClose={() => setPanel(null)} onLamp={setLamp} refresh={refresh} count={(books?.length ?? 0) + archived.length} />}
+      {panel === "backup" && <LibraryBackup last={reminder.last} onExport={reminder.exported} onClose={() => setPanel(null)} onLamp={setLamp} refresh={refresh} count={(records?.length ?? 0) + archived.length} />}
 
       {error && (
         <div className="glass rise fixed left-1/2 top-16 z-40 flex w-[min(440px,92vw)] -translate-x-1/2 items-center gap-2 rounded-2xl py-2 pl-4 pr-2 text-sm text-red-200">
@@ -647,7 +663,7 @@ export default function Library() {
         </div>
       )}
 
-      {panel === "notes" && books && <Notebook books={books} archived={archived} refresh={refresh} onClose={() => setPanel(null)} />}
+      {panel === "notes" && books && <Notebook books={records ?? []} archived={archived} refresh={refresh} onClose={() => setPanel(null)} />}
       {panel === "sync" && <SyncDialog input={syncInput} setInput={setSyncInput} onClose={() => {
         if (isStatic && cloud !== !!cloudCode()) return location.reload();
         setPanel(null);
@@ -669,8 +685,13 @@ export default function Library() {
         close={() => setPanel("collections")} />}
       {panel === "metadata" && current && <Metadata key={current.id} book={current} refresh={refresh}
         close={() => setPanel("edit")} />}
+      {formatCard && <Formats key={formatCard.id} members={groups.members.get(formatCard.id)!}
+        selected={groups.selected.get(formatCard.id)!} cards={groups.cards} refresh={refresh} close={() => setPanel(null)} />}
       {panel === "edit" && current && (
         <Modal title={tr("Переплёт")} onClose={() => setPanel(null)}>
+          <button className="btn-ghost mb-2 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => { setSelected(current.id); setPanel("formats"); }}>
+            {tr("Форматы книги")}{activeFormat && " · " + activeFormat}{members.length > 1 && " +" + (members.length - 1)}
+          </button>
           <button className="btn-ghost mb-3 w-full disabled:opacity-40" disabled={dirtyEdit} onClick={() => setPanel("metadata")}>{tr("Заполнить метаданные")}</button>
           <form onChange={() => setDirtyEdit(true)} action={saveEdit} className="space-y-3">
             <input name="title" className="field" defaultValue={current.title} placeholder={tr("Название")} required maxLength={240} />
@@ -692,7 +713,7 @@ export default function Library() {
           </form>
         </Modal>
       )}
-      {panel === "delete" && current && (
+      {panel === "delete" && current && members.length === 1 && (
         <Modal title={tr("Убрать с полки?")} onClose={() => setPanel(null)}>
           <p className="mb-5 text-sm text-white/65">
             {cloud || !isStatic ? tr("Удалить «{0}» с этого устройства? Синхронизированные пометки и прогресс сохранятся. Чтобы вернуть их, добавьте тот же файл.", current.title) : tr("«{0}» будет удалена вместе с закладками и заметками {1}.", current.title, tr("в этом браузере"))}

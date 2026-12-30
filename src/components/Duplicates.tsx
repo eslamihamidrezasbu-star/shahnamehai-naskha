@@ -29,7 +29,7 @@ export default function Duplicates({ books, archived, refresh, close }: {
       const latest = await listBooks();
       const keep = latest.find(b => b.id === primary.id && !b.archivedAt);
       const other = latest.find(b => b.id === secondary.id && !b.archivedAt);
-      if (!keep || !other || !duplicates([keep, other]).length) throw new Error();
+      if (!keep || !other || other.linkedHashes?.length || !duplicates([keep, other]).length) throw new Error();
       await patchBook(keep.id, combined(keep, other));
       await patchBook(other.id, { archivedAt: new Date().toISOString(), mergedInto: keep.id });
     });
@@ -60,7 +60,8 @@ export default function Duplicates({ books, archived, refresh, close }: {
             <button className="btn-ghost" onClick={() => run(() => patchBook(left.id, {
               distinctFrom: [...(left.distinctFrom ?? []), right.id],
             }).then(() => {}))}>{tr("Разные книги")}</button>
-            <button className="btn-gold" onClick={() => merge(keep, other)}>{tr("Объединить")}</button>
+            {other.linkedHashes?.length ? <span className="text-xs">{tr("Сначала отсоедините форматы.")}</span> :
+            <button className="btn-gold" onClick={() => merge(keep, other)}>{tr("Объединить")}</button>}
           </div>
         </section>;
       })}

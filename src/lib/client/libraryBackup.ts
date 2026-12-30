@@ -1,6 +1,7 @@
 import { type Annotation, type BookMeta, MAX_FILE_SIZE } from "../types";
 import { bookHash } from "./bookSource";
 import { checkSpace, warnMobile } from "./capacity";
+import { isHash } from "./reading";
 import { archiveWriter, archiveReader } from "./archiveFile";
 import { canonical, fingerprint, portable, valid } from "./backup";
 import { annotationHistory, cloudCode, downloadBook, getBook, importVersion, isStatic, libraryKey,
@@ -38,6 +39,11 @@ function validCover(value: unknown) {
 
 function checkEntry(entry: Entry) {
   const { book: b, marks, history } = entry;
+  if ((b?.format != null && !["epub", "fb2", "pdf", "txt", "cbz"].includes(b.format)) ||
+      (b?.linkedHashes != null && (!Array.isArray(b.linkedHashes) || b.linkedHashes.length > 4 ||
+        !b.linkedHashes.every(isHash) || b.linkedHashes.includes(b.sha256!))) ||
+      (b?.preferredHash != null && (!isHash(b.preferredHash) || !b.linkedHashes?.includes(b.preferredHash))))
+    throw new Error(tr("Некорректные данные книги"));
   if (b?.coverJpeg != null && !validCover(b.coverJpeg)) throw new Error(tr("Некорректные данные книги"));
   if (b?.catalogHistory != null && (!Array.isArray(b.catalogHistory) || b.catalogHistory.length > 5 ||
       b.catalogHistory.some(change => !date(change?.date) || !/^\/books\/OL\d+M$/.test(change.source) ||
@@ -91,7 +97,7 @@ export async function exportLibrary(password: string, progress: Progress) {
     const input = await downloadBook(book, () => {});
     const sha256 = book.sha256 || await bookHash(input);
     const entry: Entry = {
-      book: { ...book, sha256 }, marks: annotations.map(portable), history,
+      book: { ...book, sha256, formatSource: undefined }, marks: annotations.map(portable), history,
       preferences: preferences(JSON.parse(localStorage.getItem(prefs + book.id) ?? "{}")),
       position: JSON.parse(localStorage.getItem(focus + (book.sha256 || book.id)) ?? "null"),
     };
@@ -167,7 +173,8 @@ export async function inspectLibrary(file: Blob, password: string, progress: Pro
         const { collections, series, seriesIndex, genres, tags } = book;
         const meta = { title, author, pageCount, color, shelf: shelf ?? "", sha256, lastPage, lastDevice: "",
           collections, series, seriesIndex, genres, tags, publication: book.publication, coverJpeg: book.coverJpeg,
-          catalogHistory: book.catalogHistory,
+          catalogHistory: book.catalogHistory, format: book.format,
+          linkedHashes: book.linkedHashes, preferredHash: book.preferredHash,
           lastOpenedAt, createdAt, ...(book.archivedAt ? { archivedAt: book.archivedAt } : {}) };
         await checkSpace(book.size);
         dest = await uploadBook(input, meta, p => report(i + p * .7, count, title));
