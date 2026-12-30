@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-const basePath = process.env.BOOKWORM_BASE_PATH ?? "/bookworm";
+const basePath = process.env.BOOKWORM_BASE_PATH ?? "";
 
 const privateEdition = process.env.BOOKWORM_PRIVATE === "true";
 const firebase = privateEdition ? null : process.env.BOOKWORM_FIREBASE_CONFIG
@@ -17,9 +17,10 @@ const config = {
     NEXT_PUBLIC_BOOKWORM_PRIVATE: String(privateEdition),
     NEXT_PUBLIC_BOOKWORM_PROJECT: firebase?.projectId || "",
     NEXT_PUBLIC_BOOKWORM_FIREBASE: JSON.stringify(firebase),
-    NEXT_PUBLIC_BOOKWORM_CHECKS: privateEdition || process.env.BOOKWORM_UPDATE_CHECKS === "off" ? "off" : "on",
+    NEXT_PUBLIC_BOOKWORM_CHECKS: "off",
     NEXT_PUBLIC_BOOKWORM_COMMIT: process.env.GITHUB_SHA?.slice(0, 8) ?? "",
-    NEXT_PUBLIC_BOOKWORM_STATIC: "true", NEXT_PUBLIC_BOOKWORM_PATH: basePath,
+    NEXT_PUBLIC_BOOKWORM_STATIC: "true",
+    NEXT_PUBLIC_BOOKWORM_PATH: basePath,
   },
 };
 
